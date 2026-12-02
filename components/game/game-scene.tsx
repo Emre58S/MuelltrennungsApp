@@ -5,7 +5,7 @@
 // nur neu, wenn sich Fieber oder Layout ändern (nie pro Wurf).
 
 import { useFrame } from "@react-three/fiber/native";
-import { memo, useMemo, useRef } from "react";
+import { memo, type ReactNode, useMemo, useRef } from "react";
 import * as THREE from "three";
 
 import { type Item } from "@/constants/items";
@@ -19,11 +19,12 @@ import { takePerfMarks } from "@/utils/perf-marks";
 import { binLabelTexture } from "./bin-label-textures";
 import { BurstLayer } from "./effects";
 import { type SceneKind, Stage } from "./stage";
+import { TrafficLight } from "./traffic-light";
 import { type FxRef, stepFx } from "./fx";
-import { type PropCollider } from "@/game/physics";
+import { type BinSlide, type PropCollider, slideOffset } from "@/game/physics";
 import { type TrickProp } from "@/game/trick-levels";
 
-import { AimGuide, PreviewItem, ShotGuideDots, ThrowLayer } from "./items";
+import { AimGuide, type BinSlideSpec, flapOf, PreviewItem, ShotGuideDots, slideOf, ThrowLayer } from "./items";
 import { TrickProps } from "./trick-props";
 import { ModelWarmup } from "./model-cache";
 import { type BusRef } from "./scene-bus";
@@ -145,6 +146,16 @@ function PerfProbe() {
   return null;
 }
 
+/** Fährt eine Tonne hin und her (seitlich oder auf dich zu) – nach der
+ *  Szenen-Uhr wie die Physik (slideOffset). */
+function SlidingBin({ slide, bus, children }: { slide: BinSlide; bus: BusRef; children: ReactNode }) {
+  const ref = useRef<THREE.Group>(null);
+  useFrame(() => {
+    if (ref.current) ref.current.position[slide.axis] = slideOffset(slide, bus.current.clock);
+  });
+  return <group ref={ref}>{children}</group>;
+}
+
 export const GameScene = memo(function GameScene({
   layout,
   bins,
@@ -175,8 +186,8 @@ export const GameScene = memo(function GameScene({
   guide?: boolean;
   /** Zielwurf: Deckel stehen offen (und zählen für die Physik), Flugbahn-Vorschau beim Zurückziehen. */
   openLids?: boolean;
-  /** Trickwürfe: Hindernisse (Modelle + Physik) und Flugbahn-Vorschau. */
-  trick?: { props: TrickProp[]; colliders: PropCollider[] };
+  /** Trickwürfe: Hindernisse (Modelle + Physik), gleitende Zieltonne, Vorschau. */
+  trick?: { props: TrickProp[]; colliders: PropCollider[]; binSlide?: BinSlideSpec };
   /** Items, deren Modelle vorab aufgebaut werden (ganzer Item-Pool). */
   warmItems: Item[];
 }) {
@@ -194,19 +205,31 @@ export const GameScene = memo(function GameScene({
       <CameraRig layout={layout} fx={fx} calm={calm} />
       <Stage fever={fever} calm={calm} kind={scene} />
 
-      {bins.map((bin, i) => (
-        <TrashBin
-          key={bin.key}
-          bin={bin}
-          x={layout.bins[i].x}
-          z={layout.bins[i].z}
-          index={i}
-          fx={fx}
-          bus={bus}
-          label={binLabelTexture(bin.key, lang)}
-          openLid={openLids}
-        />
-      ))}
+      {bins.map((bin, i) => {
+        const tonne = (
+          <TrashBin
+            key={bin.key}
+            bin={bin}
+            x={layout.bins[i].x}
+            z={layout.bins[i].z}
+            index={i}
+            fx={fx}
+            bus={bus}
+            label={binLabelTexture(bin.key, lang)}
+            openLid={openLids}
+            flap={flapOf(trick?.binSlide, i)}
+          />
+        );
+        // Fahrende Tonne (Trickwürfe: Zieltonne, oder alle bei slideAll): bewegt sich genau wie in der Physik
+        const rolling = slideOf(trick?.binSlide, i);
+        return rolling ? (
+          <SlidingBin key={bin.key} slide={rolling} bus={bus}>
+            {tonne}
+          </SlidingBin>
+        ) : (
+          tonne
+        );
+      })}
 
       <PreviewItem
         position={layout.item.position}
@@ -228,9 +251,13 @@ export const GameScene = memo(function GameScene({
         endScale={END_SCALE}
         openings={openings}
         props={trick?.colliders}
+        binSlide={trick?.binSlide}
       />
 
-      {trick && <TrickProps rings={trick.colliders} bus={bus} />}
+      {trick && <TrickProps props={trick.colliders} bus={bus} calm={calm} kitchen={scene === "kueche"} office={scene === "buero"} yard={scene === "hof"} street={scene === "strasse"} />}
+
+      {/* Straße: Ampel zeigt den Deckel-Takt (Grün = offen) */}
+      {scene === "strasse" && trick?.binSlide?.flap && <TrafficLight flap={trick.binSlide.flap} bus={bus} x={1.7} z={-10.5} scale={1.5} />}
 
       {/* Zielwurf und Trickwürfe: Flugbahn beim Zielen (der Anfang davon) */}
       {(openLids || trick) && (
@@ -239,8 +266,9 @@ export const GameScene = memo(function GameScene({
           openingY={BIN_OPENING_Y + 0.1}
           openings={openings}
           props={trick?.colliders}
+          binSlide={trick?.binSlide}
           bus={bus}
-          share={0.6}
+          share={trick ? 1 : 0.6}
           calm={calm}
         />
       )}

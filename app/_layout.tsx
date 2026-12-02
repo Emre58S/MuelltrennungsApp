@@ -8,11 +8,11 @@ import {
   AtkinsonHyperlegibleNext_800ExtraBold,
   useFonts,
 } from "@expo-google-fonts/atkinson-hyperlegible-next";
-import { Stack } from "expo-router";
+import { type ErrorBoundaryProps, Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { StyleSheet } from "react-native";
+import { Pressable, StyleSheet, Text, useColorScheme, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 
@@ -26,8 +26,32 @@ installDevErrorReporter();
 silenceKnownWarnings();
 SplashScreen.preventAutoHideAsync();
 
+/** Fehlerseite: statt eines Absturzes eine freundliche Meldung mit „Nochmal“. Steht außerhalb der
+ *  App-Einstellungen (Sprache/Farben), deshalb zweisprachig und mit Systemfarben. */
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  const dark = useColorScheme() === "dark";
+  // Startbild wegnehmen, falls der Fehler schon beim Start kam (sonst bliebe es über der Fehlerseite stehen)
+  useEffect(() => {
+    SplashScreen.hideAsync().catch(() => undefined);
+  }, []);
+  const fg = dark ? "#EEF3F0" : "#1B2420";
+  return (
+    <View style={[styles.error, { backgroundColor: dark ? "#101614" : "#F6F4EE" }]}>
+      <Text style={styles.errorEmoji}>🗑️</Text>
+      <Text accessibilityRole="header" style={[styles.errorTitle, { color: fg }]}>
+        Hoppla – da ist etwas schiefgelaufen
+      </Text>
+      <Text style={[styles.errorText, { color: fg }]}>Oops – something went wrong</Text>
+      <Text style={[styles.errorText, { color: fg, opacity: 0.75 }]}>Versuch es einfach noch einmal. · Just try again.</Text>
+      <Pressable accessibilityRole="button" onPress={retry} style={styles.errorButton}>
+        <Text style={styles.errorButtonText}>Nochmal · Again</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 function RootStack({ fontsDone }: { fontsDone: boolean }) {
-  const { ready, colors, scheme } = useAppSettings();
+  const { ready, colors, scheme, reduceMotion } = useAppSettings();
   const done = fontsDone && ready;
 
   useEffect(() => {
@@ -42,9 +66,15 @@ function RootStack({ fontsDone }: { fontsDone: boolean }) {
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: colors.bg },
-          animation: "slide_from_right",
+          // „Weniger Bewegung“: Seiten blenden nur über statt zu gleiten
+          animation: reduceMotion ? "fade" : "slide_from_right",
+          animationDuration: reduceMotion ? 220 : undefined,
         }}
-      />
+      >
+        {/* Nach dem Wurf in die Menü-Tonne blendet die Runde weich ein statt
+            seitlich zu schieben (hier gesetzt, damit es schon beim ersten Mal gilt) */}
+        <Stack.Screen name="runde" options={{ animation: "fade", animationDuration: 280 }} />
+      </Stack>
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
     </>
   );
@@ -72,4 +102,10 @@ export default function RootLayout() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  error: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 32 },
+  errorEmoji: { fontSize: 56 },
+  errorTitle: { fontSize: 22, fontWeight: "800", textAlign: "center" },
+  errorText: { fontSize: 16, textAlign: "center" },
+  errorButton: { marginTop: 12, minHeight: 52, paddingHorizontal: 32, borderRadius: 16, backgroundColor: "#1E7A4C", alignItems: "center", justifyContent: "center" },
+  errorButtonText: { color: "#FFFFFF", fontSize: 18, fontWeight: "700" },
 });

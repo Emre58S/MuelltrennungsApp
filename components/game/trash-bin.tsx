@@ -10,10 +10,11 @@
 // Zustand kommt über den SceneBus (kein Re-Render pro Wurf).
 
 import { useFrame } from "@react-three/fiber/native";
-import { memo, useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 
 import { type BinDef } from "@/game/bins";
+import { flapAngle, type LidFlap } from "@/game/physics";
 
 import { type FxRef } from "./fx";
 import { lowpoly, lowpolyOwn, roundedFrame, roundedFrustum, roundedSlab } from "./materials";
@@ -42,6 +43,9 @@ const GEO = {
   // Innenwände + Boden (von innen gesehen), oben etwas breiter als das Loch
   liner: roundedFrustum({ w: 0.84, d: 0.76 }, { w: 0.94, d: 0.86 }, 1.2, 0.1, 1),
   lid: roundedSlab(1.16, 1.1, 0.06, 0.13, 1),
+  // Verstärkungsband unter dem Rand (wie bei echten Tonnen) + Deckel-Vorderkante
+  band: roundedFrame(1.07, 1.01, 0.99, 0.93, 0.04, 0.12, 1),
+  lip: roundedSlab(0.96, 0.04, 0.05, 0.02, 1),
   grip: new THREE.BoxGeometry(0.5, 0.05, 0.06),
   wheel: new THREE.CylinderGeometry(0.17, 0.17, 0.11, 8),
   hub: new THREE.CylinderGeometry(0.07, 0.07, 0.12, 6),
@@ -52,6 +56,42 @@ const GEO = {
   label: new THREE.PlaneGeometry(0.6, 0.3),
 };
 
+/* ── Tonnen-Sticker (Belohnung, nur Optik) ─────────────────── */
+function starShape(r: number, inner: number) {
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const a = Math.PI / 2 + (i * Math.PI) / 5;
+    const rr = i % 2 === 0 ? r : inner;
+    if (i === 0) shape.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    else shape.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+  }
+  shape.closePath();
+  return shape;
+}
+function heartShape(r: number) {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -r);
+  shape.bezierCurveTo(-r * 0.2, -r * 0.6, -r * 1.1, -r * 0.2, -r * 0.9, r * 0.35);
+  shape.bezierCurveTo(-r * 0.7, r * 0.9, -r * 0.1, r * 0.85, 0, r * 0.45);
+  shape.bezierCurveTo(r * 0.1, r * 0.85, r * 0.7, r * 0.9, r * 0.9, r * 0.35);
+  shape.bezierCurveTo(r * 1.1, -r * 0.2, r * 0.2, -r * 0.6, 0, -r);
+  return shape;
+}
+const STICKER = {
+  star: new THREE.ShapeGeometry(starShape(0.1, 0.045)),
+  heart: new THREE.ShapeGeometry(heartShape(0.09), 6),
+  dot: new THREE.CircleGeometry(0.035, 10),
+  /** Dunkler Ring hinter den Punkten: auch auf der gelben Tonne gut sichtbar. */
+  backDot: new THREE.CircleGeometry(0.046, 10),
+  /** Weißer Rand hinter Stern/Herz: wirkt wie ein aufgeklebter Sticker. */
+  backStar: new THREE.ShapeGeometry(starShape(0.125, 0.065)),
+  backHeart: new THREE.ShapeGeometry(heartShape(0.11), 6),
+};
+const STICKER_Y = 0.48;
+
+/** Höhe des Verstärkungsbands (knapp unter dem Rand). */
+const BAND_Y = 1.22;
+
 /** Beschriftung: oberer Teil der eingelassenen Front, folgt deren Neigung. */
 const LABEL_Y = 0.93;
 
@@ -59,6 +99,10 @@ const SHARED = {
   // Günstiger Boden-Schatten statt Echtzeit-Schatten (flüssiger auf Handys)
   blob: new THREE.MeshBasicMaterial({ color: "#000000", transparent: true, opacity: 0.22, depthWrite: false }),
   wheel: lowpoly("#2E3238"),
+  stickerBack: lowpoly("#FFFFFF"),
+  stickerRing: lowpoly("#2E3238"),
+  stickerStar: lowpoly("#FFC93C"),
+  stickerHeart: lowpoly("#FF5C8A"),
   hub: lowpoly("#A7ADB3"),
 };
 
@@ -75,6 +119,7 @@ export const TrashBin = memo(function TrashBin({
   bus,
   label,
   openLid = false,
+  flap,
 }: {
   bin: BinDef;
   x: number;
@@ -86,12 +131,22 @@ export const TrashBin = memo(function TrashBin({
   label?: THREE.Texture | null;
   /** Zielwurf: Deckel steht offen, klappt nach einem Treffer kurz zu. */
   openLid?: boolean;
+  /** Trickwürfe: Deckel klappt von selbst auf und zu (nach der Szenen-Uhr,
+   *  genau wie die Physik). */
+  flap?: LidFlap;
 }) {
   const rootRef = useRef<THREE.Group>(null);
   const lidRef = useRef<THREE.Group>(null);
   const ringRef = useRef<THREE.Mesh>(null);
   const labelRef = useRef<THREE.Mesh>(null);
+  const starRef = useRef<THREE.Group>(null);
+  const heartRef = useRef<THREE.Group>(null);
+  const dotsRef = useRef<THREE.Group>(null);
   const anim = useRef({ hit: 0, reject: 0, lift: 0, peek: 0, shut: 0, bump: 0 });
+  // Platzwechsel (Boss: Tonnen tauschen): gleitet von `from` nach `to`, p = 0…1
+  const placeRef = useRef<THREE.Group>(null);
+  const move = useRef({ from: x, to: x, p: 1 });
+  const [start] = useState<[number, number, number]>(() => [x, 0, z]);
 
   const mats = useMemo(
     () => ({
@@ -99,6 +154,7 @@ export const TrashBin = memo(function TrashBin({
       inset: lowpoly(shade(bin.color, -0.06)),
       lid: lowpoly(shade(bin.color, 0.06)),
       rim: lowpoly(shade(bin.color, -0.03)),
+      band: lowpoly(shade(bin.color, -0.07)),
       // Innen dunkler (Schatten im Inneren), von innen sichtbar
       liner: new THREE.MeshLambertMaterial({
         color: shade(bin.color, -0.32),
@@ -159,6 +215,25 @@ export const TrashBin = memo(function TrashBin({
     const t = state.clock.elapsedTime;
     const a = anim.current;
 
+    // Neuer Platz? In ~0,7 s hingleiten; nach rechts hinten, nach links vorn
+    // herum – so laufen zwei tauschende Tonnen aneinander vorbei
+    const place = placeRef.current;
+    const m = move.current;
+    if (place) {
+      if (m.to !== x) {
+        m.from = place.position.x;
+        m.to = x;
+        m.p = f.calm ? 1 : 0;
+      }
+      if (m.p < 1) m.p = Math.min(1, m.p + Math.min(rawDelta, 0.05) / 0.7);
+      const e = m.p * m.p * (3 - 2 * m.p);
+      const arc = Math.sin(Math.PI * m.p);
+      const span = m.to - m.from;
+      place.position.x = m.from + span * e;
+      place.position.y = arc * 0.12;
+      place.position.z = z - Math.sign(span) * Math.min(0.6, Math.abs(span) * 0.5) * arc;
+    }
+
     const event = takeBinEvent(bus.current, index);
     if (event === "reject") a.reject = 1;
     else if (event === "peek") a.peek = f.calm ? 0 : 1;
@@ -200,7 +275,9 @@ export const TrashBin = memo(function TrashBin({
       if (a.peek > 0.15 && !aimed) lidTarget = LID_OPEN * 0.55 * Math.sin((1 - a.peek) * Math.PI);
     }
     if (a.reject > 0.2) lidTarget = 0;
-    lid.rotation.x = -THREE.MathUtils.damp(-lid.rotation.x, lidTarget, openLid ? 11 : 16, delta);
+    lid.rotation.x = flap
+      ? -flapAngle(flap, bus.current.clock)
+      : -THREE.MathUtils.damp(-lid.rotation.x, lidTarget, openLid ? 11 : 16, delta);
     setLid(bus.current, index, -lid.rotation.x);
 
     if (ringRef.current) {
@@ -208,6 +285,11 @@ export const TrashBin = memo(function TrashBin({
       ringRef.current.scale.setScalar(0.92 + a.lift * 0.12);
       mats.ring.opacity = a.lift * 0.7;
     }
+    // Sticker: Auswahl kommt nach dem Laden über den Bus – nur Sichtbarkeit
+    const skin = bus.current.binSkin;
+    if (starRef.current) starRef.current.visible = skin === "stern";
+    if (heartRef.current) heartRef.current.visible = skin === "herz";
+    if (dotsRef.current) dotsRef.current.visible = skin === "punkte";
     // Erst zeigen, wenn das Bild geladen ist (sonst kurz ein dunkles Rechteck)
     if (labelRef.current) labelRef.current.visible = !!label?.image;
     mats.body.emissive.set(bin.color);
@@ -218,9 +300,10 @@ export const TrashBin = memo(function TrashBin({
   // Vor der Front-Platte: ihre Vorderseite liegt (mit Fase) ~0.018 vor zInset
   // und kippt mit der Neigung nach vorn – der Aufkleber sitzt knapp davor.
   const labelZ = zInset + 0.024 + (LABEL_Y - 0.68) * Math.tan(TAPER);
+  const stickerZ = zInset + 0.026 + (STICKER_Y - 0.68) * Math.tan(TAPER);
 
   return (
-    <group position={[x, 0, z]}>
+    <group ref={placeRef} position={start}>
       <mesh geometry={GEO.pad} material={mats.pad} position={[0, 0.012, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 8]} />
       <mesh geometry={GEO.blob} material={SHARED.blob} position={[0.06, 0.016, -0.04]} rotation={[-Math.PI / 2, 0, 0]} scale={[1, 0.9, 1]} />
       <mesh
@@ -251,6 +334,32 @@ export const TrashBin = memo(function TrashBin({
           />
         )}
 
+        <mesh geometry={GEO.band} material={mats.band} position={[0, BAND_Y, 0]} />
+
+        {/* Sticker unten rechts auf der Front */}
+        <group position={[0.2, STICKER_Y, stickerZ]} rotation={[TAPER, 0, 0.2]}>
+          <group ref={starRef} visible={false}>
+            <mesh geometry={STICKER.backStar} material={SHARED.stickerBack} />
+            <mesh geometry={STICKER.star} material={SHARED.stickerStar} position={[0, 0, 0.004]} />
+          </group>
+          <group ref={heartRef} visible={false}>
+            <mesh geometry={STICKER.backHeart} material={SHARED.stickerBack} />
+            <mesh geometry={STICKER.heart} material={SHARED.stickerHeart} position={[0, 0, 0.004]} />
+          </group>
+          <group ref={dotsRef} visible={false}>
+            {[
+              [-0.06, 0.05],
+              [0.05, 0.02],
+              [-0.01, -0.06],
+            ].map(([dx, dy]) => (
+              <group key={dx} position={[dx, dy, 0]}>
+                <mesh geometry={STICKER.backDot} material={SHARED.stickerRing} />
+                <mesh geometry={STICKER.dot} material={SHARED.stickerBack} position={[0, 0, 0.004]} />
+              </group>
+            ))}
+          </group>
+        </group>
+
         {/* Innenraum + Rand (Rahmen mit Öffnung) */}
         <mesh geometry={GEO.liner} material={mats.liner} position={[0, BODY_Y + BODY_H - 1.2, 0]} />
         <group position={[0, BODY_Y + BODY_H - 0.02, 0]}>
@@ -262,6 +371,7 @@ export const TrashBin = memo(function TrashBin({
           <group position={[0, 0, 0.55]}>
             <mesh geometry={GEO.lid} material={mats.lid} castShadow />
             <mesh geometry={GEO.grip} material={mats.rim} position={[0, 0.03, 0.57]} />
+            <mesh geometry={GEO.lip} material={mats.band} position={[0, -0.03, 0.545]} />
           </group>
         </group>
 

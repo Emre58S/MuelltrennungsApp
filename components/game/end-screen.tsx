@@ -2,55 +2,108 @@
 // Rundenende nach dem Peak-End-Prinzip: zuerst das Positive (Lob, Punkte,
 // Bestwert, Level-Fortschritt), dann eine kurze Lern-Zusammenfassung (Fehler
 // antippen → Fakt), dann „Nochmal“. Tagesaufgabe: Ergebnis teilen.
+// Kampagnen-Station: Sterne nach dem Ziel der Station, „Nächste Station“.
 
 import { Feather } from "@expo/vector-icons";
-import { useEffect, useState } from "react";
+import { router } from "expo-router";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Animated, Easing, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText } from "@/components/ui/app-text";
 import { Button } from "@/components/ui/button";
+import { press, tapHaptic } from "@/components/ui/press";
+import { Star } from "@/components/game/hud";
 import { type Item } from "@/constants/items";
 import { Radius, Spacing } from "@/constants/theme";
 import { type BinDef } from "@/game/bins";
+import { introExamples, type Station, stationStars } from "@/game/campaign";
+import { MISSION_XP } from "@/game/missions";
 import { type HitResult, type Stats } from "@/game/logic";
 import { useAppSettings, useAppTheme, useI18n } from "@/providers/app-settings";
+import { type Board, fetchBoard, leaderboardReady } from "@/utils/leaderboard";
+import { sfx } from "@/utils/sfx";
 import { getLevelProgress, todayKey } from "@/utils/storage";
 
 export type Mistake = { item: Item; bin: BinDef };
 
 const SHARE_BOX: Record<HitResult, string> = { perfect: "⭐", correct: "🟩", wrong: "🟥" };
 
+/** Eigener Platz in der Rangliste nach der Runde (null = offline/keiner).
+ *  Kurz warten: das Ergebnis wird gerade erst eingereicht. */
+function useBoardPlace(board: Board | undefined, score: number): number | null {
+  const [place, setPlace] = useState<number | null>(null);
+  useEffect(() => {
+    if (!board || !leaderboardReady || score <= 0) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      fetchBoard(board, 1)
+        .then((r) => active && setPlace(r.me?.rank ?? null))
+        .catch(() => undefined);
+    }, 900);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [board, score]);
+  return place;
+}
+
 export function EndScreen({
   title,
   stats,
   startXp,
   xpEarned,
+  missionsDone = 0,
+  chestEarned = false,
+  rewardText,
   newBest,
   mistakes,
   daily,
+  station,
   results,
   onAgain,
+  onNext,
   onMenu,
+  board,
+  newBins = [],
+  online,
 }: {
   title: string;
   stats: Stats;
   /** XP vor der Runde (für die Level-Leiste). */
   startXp: number;
   xpEarned: number;
+  /** In dieser Runde geschaffte Tagesmissionen (je MISSION_XP, schon in xpEarned). */
+  missionsDone?: number;
+  /** In dieser Runde eine Truhe verdient (öffnen im Pfad). */
+  chestEarned?: boolean;
+  /** Neu freigeschaltete Belohnung (z. B. „🎁 Neue Wurfspur: Gold!“). */
+  rewardText?: string;
   newBest: boolean;
   mistakes: Mistake[];
   /** Tagesaufgabe: eigener Titel + Teilen. */
   daily: boolean;
+  /** Kampagnen-Station: Sterne nach deren Ziel, Weiter zur nächsten. */
+  station?: Station;
   /** Ergebnis pro Wurf (für die Teilen-Kästchen). */
   results: HitResult[];
   onAgain: () => void;
+  /** Nächste Station (nur mit `station`, wenn es eine gibt). */
+  onNext?: () => void;
   onMenu: () => void;
+  /** Rangliste dieser Runde: zeigt den eigenen Platz (falls online). */
+  board?: Board;
+  /** Gerade freigeschaltete Tonnen (erster Boss-Sieg öffnet die nächste Welt). */
+  newBins?: BinDef[];
+  /** Solo „Gegen die Zeit“/„Ohne Fehler“: Online-Variante mit Rangliste anbieten. */
+  online?: "sprint" | "survival";
 }) {
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
-  const { t, formatNumber, itemName, itemFact } = useI18n();
+  const { t, formatNumber, itemName, itemFact, itemReason } = useI18n();
   const { reduceMotion } = useAppSettings();
+  const place = useBoardPlace(board, stats.score);
 
   const [enter] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
   const [counter] = useState(
@@ -58,6 +111,8 @@ export function EndScreen({
   );
   const [shown, setShown] = useState(reduceMotion ? stats.score : 0);
   const [open, setOpen] = useState<string | null>(null);
+  /** Mehr als 4 Fehler: erst die ersten 4, auf Wunsch alle. */
+  const [showAll, setShowAll] = useState(false);
 
   // Level-Leiste: von vorher nach nachher (bei Aufstieg bis zum Ende füllen)
   const before = getLevelProgress(startXp);
@@ -108,6 +163,32 @@ export function EndScreen({
 
   const accuracy =
     stats.throws > 0 ? Math.round((stats.correct / stats.throws) * 100) : 0;
+  // Sterne-Bewertung wie bei den Trickwürfen: 90 % → ★★★, 70 % → ★★, sonst ★.
+  // Emoji und Überschrift folgen denselben Stufen, damit alles zusammenpasst.
+  // Station: Sterne nach deren Ziel (wie gespeichert), 0 = noch nicht geschafft.
+  const rating = station
+    ? stationStars(station, stats)
+    : stats.throws === 0 ? 0 : accuracy >= 90 ? 3 : accuracy >= 70 ? 2 : 1;
+  const canGoOn = !!station && rating >= 1 && !!onNext;
+  // Boss: es zählt die beste Serie; „Ohne Fehler“ endet beim ersten Fehler (richtig = Serie)
+  const reached = station?.kind === "boss" ? stats.maxStreak : stats.correct;
+
+  // Überschrift: nie strafend – ein Stern ist „Gut gemacht!“
+  const heading = station
+    ? t(
+        rating >= 1
+          ? "campaign.end.done"
+          : reached >= station.goal - 2
+            ? "campaign.end.almost"
+            : "campaign.end.practice",
+      )
+    : daily
+    ? t("game.end.dailyTitle")
+    : rating >= 2 || newBest
+      ? t("game.end.great")
+      : rating === 1
+        ? t("game.end.good")
+        : title;
 
   // Jedes falsch sortierte Item nur einmal
   const unique = mistakes.filter(
@@ -146,14 +227,47 @@ export function EndScreen({
           accessibilityViewIsModal
         >
           <AppText style={styles.bigEmoji}>
-            {accuracy >= 80 ? "🏆" : accuracy >= 50 ? "🌟" : "💪"}
+            {rating === 3 ? "🏆" : rating === 2 ? "🌟" : "💪"}
           </AppText>
           <AppText variant="title" center accessibilityRole="header">
-            {daily ? t("game.end.dailyTitle") : accuracy >= 50 ? t("game.end.great") : title}
+            {heading}
           </AppText>
           <AppText tone="textSecondary" center>
             {t("game.end.sorted", { n: stats.correct })}
           </AppText>
+          {station && (
+            <AppText variant="label" tone="textMuted" center>
+              {rating >= 1
+                ? t(
+                    station.kind === "time"
+                      ? "campaign.end.goalTime"
+                      : station.kind === "survival" || station.kind === "boss"
+                        ? "campaign.end.goalSurvival"
+                        : "campaign.end.goal",
+                    { goal: station.goal, total: station.total },
+                  )
+                : t(
+                    station.kind === "survival" || station.kind === "boss"
+                      ? "campaign.end.missingStreak"
+                      : "campaign.end.missing",
+                    { n: station.goal - reached, best: reached },
+                  )}
+            </AppText>
+          )}
+          {station?.kind === "boss" && rating === 0 && stats.throws < station.total && (
+            // Boss vorzeitig beendet: sagen, warum – nicht strafend
+            <AppText variant="label" tone="textMuted" center>
+              {t("campaign.end.bossEarly", { goal: station.goal })}
+            </AppText>
+          )}
+
+          {rating > 0 && (
+            <View style={styles.starRow} accessible accessibilityLabel={t("common.starsOf", { n: rating })}>
+              {([1, 2, 3] as const).map((n) => (
+                <Star key={n} n={n} filled={n <= rating} delay={300 + n * 180} />
+              ))}
+            </View>
+          )}
 
           <AppText variant="display" tone="primary" style={styles.score}>
             {formatNumber(shown)}
@@ -168,6 +282,23 @@ export function EndScreen({
                 🏆 {t("game.end.newBest")}
               </AppText>
             </View>
+          )}
+
+          {/* Platz in der Rangliste (antippen öffnet sie) */}
+          {place !== null && (
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={t("game.end.rankA11y", { rank: place })}
+              onPress={() => {
+                tapHaptic();
+                router.push("/rangliste");
+              }}
+              style={({ pressed }) => [styles.pill, styles.pillTap, { backgroundColor: colors.primarySoft }, pressed && press.pressed]}
+            >
+              <AppText variant="label" tone="onPrimarySoft">
+                {place <= 3 ? ["🥇", "🥈", "🥉"][place - 1] : "📊"} {t("rank.place", { rank: place })} ›
+              </AppText>
+            </Pressable>
           )}
 
           {/* Level-Fortschritt */}
@@ -211,6 +342,24 @@ export function EndScreen({
             />
             <Stat value={`+${xpEarned}`} label={t("common.xp")} />
           </View>
+          {missionsDone > 0 && (
+            <AppText variant="label" tone="primary" center>
+              {missionsDone === 1
+                ? t("mission.endDone", { xp: MISSION_XP })
+                : t("mission.endDoneMany", { n: missionsDone, xp: missionsDone * MISSION_XP })}
+            </AppText>
+          )}
+          {newBins.length > 0 && <NewBinCard bins={newBins} calm={reduceMotion} />}
+          {chestEarned && (
+            <AppText variant="label" tone="primary" center>
+              {t("chest.end")}
+            </AppText>
+          )}
+          {rewardText && (
+            <AppText variant="label" tone="primary" center accessibilityLiveRegion="polite">
+              {rewardText}
+            </AppText>
+          )}
 
           {unique.length > 0 && (
             <View style={styles.learned}>
@@ -218,13 +367,20 @@ export function EndScreen({
               <AppText variant="caption" tone="textMuted">
                 {t("game.end.tapToLearn")}
               </AppText>
-              {unique.slice(0, 4).map((m) => {
+              {(showAll ? unique : unique.slice(0, 4)).map((m) => {
                 const expanded = open === m.item.name;
                 return (
                   <Pressable
                     key={m.item.name}
-                    style={[styles.learnItem, { borderColor: colors.border }]}
-                    onPress={() => setOpen(expanded ? null : m.item.name)}
+                    style={({ pressed }) => [
+                      styles.learnItem,
+                      { borderColor: colors.border },
+                      pressed && press.pressedLarge,
+                    ]}
+                    onPress={() => {
+                      tapHaptic();
+                      setOpen(expanded ? null : m.item.name);
+                    }}
                     accessibilityRole="button"
                     accessibilityState={{ expanded }}
                     accessibilityLabel={`${itemName(m.item)} → ${t(m.bin.labelKey)}`}
@@ -247,12 +403,29 @@ export function EndScreen({
                     </View>
                     {expanded && (
                       <AppText tone="textSecondary" style={styles.factText}>
-                        {itemFact(m.item) ?? `${itemName(m.item)} → ${m.bin.icon} ${t(m.bin.labelKey)}`}
+                        {/* ohne Fakt: die kurze Begründung (sonst stünde hier nur die Zeile nochmal) */}
+                        {itemFact(m.item) ??
+                          itemReason(m.item) ??
+                          `${itemName(m.item)} → ${m.bin.icon} ${t(m.bin.labelKey)}`}
                       </AppText>
                     )}
                   </Pressable>
                 );
               })}
+              {!showAll && unique.length > 4 && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    tapHaptic();
+                    setShowAll(true);
+                  }}
+                  style={({ pressed }) => [styles.moreLink, pressed && press.pressed]}
+                >
+                  <AppText variant="label" tone="primary">
+                    {t("game.end.moreMistakes", { n: unique.length - 4 })}
+                  </AppText>
+                </Pressable>
+              )}
             </View>
           )}
 
@@ -265,15 +438,34 @@ export function EndScreen({
               style={styles.fullWidth}
             />
           )}
+          {canGoOn && (
+            <Button
+              title={t("campaign.end.next")}
+              icon="arrow-right"
+              size="lg"
+              onPress={onNext}
+              style={styles.fullWidth}
+            />
+          )}
           <Button
             title={t("game.end.again")}
             icon="rotate-ccw"
-            size="lg"
+            size={canGoOn ? undefined : "lg"}
+            variant={canGoOn ? "secondary" : undefined}
             onPress={onAgain}
             style={styles.fullWidth}
           />
+          {online && (
+            <Button
+              title={t(online === "sprint" ? "game.end.onlineSprint" : "game.end.onlineSurvival")}
+              icon="globe"
+              variant="secondary"
+              onPress={() => router.replace({ pathname: "/runde", params: { mode: online } })}
+              style={styles.fullWidth}
+            />
+          )}
           <Button
-            title={t("game.end.menu")}
+            title={t(station ? "campaign.end.path" : "game.end.menu")}
             variant="ghost"
             onPress={onMenu}
             style={styles.fullWidth}
@@ -307,7 +499,63 @@ function Stat({ value, label }: { value: string; label: string }) {
   );
 }
 
+/** „Neue Tonne frei!“ – springt kurz auf (bei weniger Bewegung ruhig). */
+function NewBinCard({ bins, calm }: { bins: BinDef[]; calm: boolean }) {
+  const { t, itemName } = useI18n();
+  const { colors } = useAppTheme();
+  const [pop] = useState(() => new Animated.Value(calm ? 1 : 0.6));
+  // Vor dem Zeichnen klein setzen – sonst blitzt die Karte einen Frame groß auf
+  useLayoutEffect(() => {
+    if (calm) return;
+    Animated.spring(pop, { toValue: 1, friction: 4, delay: 1100, useNativeDriver: true }).start();
+  }, [calm, pop]);
+  // Kurzer Erfolgston, wenn die Karte aufspringt – erst nach den Sternen (wie TrickResult)
+  useEffect(() => {
+    const timer = setTimeout(() => sfx("unlock"), 1100);
+    return () => clearTimeout(timer);
+  }, []);
+  const names = bins.map((b) => t(b.labelKey)).join(", ");
+  // Was gehört rein? Dieselben 3 typischen Beispiele wie auf der Lernkarte (game/campaign.ts)
+  const examples = bins.map((b) => introExamples(b.key));
+  const exampleNames = examples
+    .flat()
+    .map((i) => itemName(i))
+    .join(", ");
+  return (
+    <Animated.View
+      accessible
+      accessibilityLiveRegion="polite"
+      accessibilityLabel={`${t("campaign.newBinTitle")} ${names}. ${t("campaign.newBinExamples", { items: exampleNames })}. ${t("campaign.newBinHint")}`}
+      style={[styles.newBin, { backgroundColor: colors.goldSoft, transform: [{ scale: pop }] }]}
+    >
+      <AppText variant="label" tone="onGoldSoft" center>
+        🎉 {t("campaign.newBinTitle")}
+      </AppText>
+      <View style={styles.newBinRow}>
+        {bins.map((b) => (
+          <View key={b.key} style={[styles.newBinTag, { backgroundColor: b.color }]}>
+            <AppText variant="bodyStrong" color={b.onColor}>
+              {b.icon} {t(b.labelKey)}
+            </AppText>
+          </View>
+        ))}
+      </View>
+      {examples.some((e) => e.length > 0) && (
+        <AppText variant="body" tone="onGoldSoft" center>
+          {t("campaign.newBinExamples", { items: examples.flat().map((i) => i.emoji).join(" ") })}
+        </AppText>
+      )}
+      <AppText variant="caption" tone="onGoldSoft" center>
+        {t("campaign.newBinHint")}
+      </AppText>
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
+  newBin: { alignSelf: "stretch", alignItems: "center", gap: Spacing.xs, padding: Spacing.md, borderRadius: Radius.lg },
+  newBinRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: Spacing.sm },
+  newBinTag: { borderRadius: Radius.pill, paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs },
   scroll: {
     flexGrow: 1,
     justifyContent: "center",
@@ -320,12 +568,16 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   bigEmoji: { fontSize: 52, lineHeight: 62 },
+  starRow: { flexDirection: "row", gap: Spacing.sm, marginTop: Spacing.xs },
   score: {
     fontSize: 56,
     lineHeight: 64,
     marginTop: Spacing.sm,
     fontVariant: ["tabular-nums"],
   },
+  moreLink: { minHeight: 44, alignItems: "center", justifyContent: "center" },
+  // Antippbare Pille: mindestens 44 pt hoch
+  pillTap: { minHeight: 44, justifyContent: "center" },
   pill: {
     paddingHorizontal: Spacing.md,
     paddingVertical: 6,
