@@ -29,6 +29,7 @@ import {
 import {
   getBoolean,
   removeItems,
+  resetProgress,
   resetSeenTips,
   setBoolean,
   StorageKeys,
@@ -86,7 +87,7 @@ export default function EinstellungenScreen() {
   const confirmDelete = (
     title: string,
     message: string,
-    keys: Parameters<typeof removeItems>[0],
+    remove: () => Promise<void>,
   ) => {
     Alert.alert(title, message, [
       { text: t("common.cancel"), style: "cancel" },
@@ -94,7 +95,7 @@ export default function EinstellungenScreen() {
         text: t("settings.reset.button"),
         style: "destructive",
         onPress: async () => {
-          await removeItems(keys);
+          await remove();
           Alert.alert(t("settings.done"));
         },
       },
@@ -229,7 +230,7 @@ export default function EinstellungenScreen() {
               confirmDelete(
                 t("settings.resetScores"),
                 t("settings.resetScores.confirm"),
-                highscoreKeys,
+                () => removeItems(highscoreKeys),
               )
             }
           />
@@ -240,16 +241,7 @@ export default function EinstellungenScreen() {
             danger
             divider
             onPress={() =>
-              confirmDelete(t("settings.resetAll"), t("settings.resetAll.confirm"), [
-                ...highscoreKeys,
-                StorageKeys.TOTAL_XP,
-                StorageKeys.LEVEL,
-                StorageKeys.STREAK_COUNT,
-                StorageKeys.STREAK_LAST_DATE,
-                StorageKeys.STREAK_RESCUE,
-                StorageKeys.TOTAL_CORRECT,
-                StorageKeys.TOTAL_PLAYED,
-              ])
+              confirmDelete(t("settings.resetAll"), t("settings.resetAll.confirm"), resetProgress)
             }
           />
         </Card>
@@ -309,8 +301,6 @@ export default function EinstellungenScreen() {
           {t("settings.version", { v: Constants.expoConfig?.version ?? "1.0.0" })}
         </AppText>
 
-        {/* „Konto/Abmelden“ ausgeblendet (ROADMAP R7e): es gibt noch keine echte Anmeldung –
-            die Seiten app/login.tsx und app/register.tsx sind nur Platzhalter */}
       </ScrollView>
     </View>
   );

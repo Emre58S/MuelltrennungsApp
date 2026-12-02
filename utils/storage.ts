@@ -134,6 +134,33 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
+// ── Zurücksetzen ──────────────────────────────────────────────────────
+
+/** Bleiben beim Zurücksetzen: Einstellungen, gesehene Hinweise und das
+ *  Online-Profil (das löscht „Online-Daten löschen“). Alles andere ist
+ *  Spielfortschritt – neue Schlüssel werden also automatisch mitgelöscht. */
+const KEEP_ON_RESET: readonly StorageKey[] = [
+  StorageKeys.SOUND_ENABLED,
+  StorageKeys.MUSIC_ENABLED,
+  StorageKeys.THEME_MODE,
+  StorageKeys.LANGUAGE,
+  StorageKeys.REDUCE_MOTION,
+  StorageKeys.LEARN_REASON,
+  StorageKeys.LAST_MODE,
+  StorageKeys.HAS_SEEN_TUTORIAL,
+  StorageKeys.SEEN_TIPS,
+  StorageKeys.SEEN_DUEL,
+  StorageKeys.USER_NAME,
+  StorageKeys.PLAYER_ID,
+  StorageKeys.PLAYER_NAME,
+];
+
+export async function resetProgress(): Promise<void> {
+  // Erst offene Würfe schreiben, sonst tauchen sie nach dem Löschen wieder auf.
+  await flushThrowRecords();
+  await enqueue(() => removeItems(Object.values(StorageKeys).filter((k) => !KEEP_ON_RESET.includes(k))));
+}
+
 // ── Highscore Helpers ─────────────────────────────────────────────────
 export type HighscoreMode = "runden" | "zeit" | "endlos" | "zielwurf";
 

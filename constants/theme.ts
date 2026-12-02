@@ -211,35 +211,6 @@ export const Shadow = Platform.select({
   default: { elevation: 2 },
 });
 
-/* ═════════════════════════════════════════════════════════════
- * ALT – wird schrittweise ersetzt (login, register, tutorial,
- * alte Template-Komponenten). Nicht in neuem Code verwenden.
- * ═════════════════════════════════════════════════════════════ */
-
-export const AppColors = {
-  bg: "#0B1120",
-  card: "#151E32",
-  cardLight: "#1E2A45",
-  cardBorder: "#2A3A5C",
-  textPrimary: "#FFFFFF",
-  textSecondary: "#9AA7C2",
-  textMuted: "#7C8CA8",
-  textSubtle: "#C4CDE0",
-  green: "#2ECC71",
-  blue: "#3B82F6",
-  purple: "#A855F7",
-  indigo: "#6366F1",
-  yellow: "#F5C518",
-  red: "#EF4444",
-  orange: "#F59E0B",
-  biompiell: "#8B5E34",
-  papier: "#3B82F6",
-  gelberSack: "#F5C518",
-  glas: "#2ECC71",
-  restmuell: "#4B5563",
-  sondermuell: "#EF4444",
-} as const;
-
 export const FontSize = {
   xs: 12,
   sm: 13,
