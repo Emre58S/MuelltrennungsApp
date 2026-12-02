@@ -13,8 +13,10 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 import * as THREE from "three";
 
 import { lowpoly } from "./materials";
+import { Baked } from "./model-cache";
 
-export type SceneKind = "haus" | "ziegel" | "garten";
+export type SceneKind = "haus" | "ziegel" | "garten" | "kueche" | "buero" | "hof" | "strasse";
+/** Szenen, die von Runde zu Runde wechseln. Die Küche gibt es nur, wenn ein Trick-Level sie verlangt. */
 const ORDER: SceneKind[] = ["haus", "ziegel", "garten"];
 let counter = 0;
 /** Jede neue Runde zeigt die nächste Szene. */
@@ -48,8 +50,10 @@ type Palette = {
   hemi: number;
 };
 
+// Weiches Licht (E5): etwas weniger Sonne, mehr Himmelslicht – flachere
+// Kontraste, Farben bleiben gleich; Himmel oben etwas ruhiger (weniger satt)
 const LIGHT: Palette = {
-  skyTop: "#74C3F2",
+  skyTop: "#8CCAEE",
   skyHorizon: "#FFF0DC",
   ground: "#F2EADC",
   groundLine: "#E2D6C2",
@@ -68,10 +72,10 @@ const LIGHT: Palette = {
   flowers: ["#F27C8A", "#F6C453", "#B58BE0"],
   metal: "#9AA3AC",
   cloud: "#FFFFFF",
-  sun: 1.7,
+  sun: 1.5,
   hemiSky: "#FFFFFF",
   hemiGround: "#E3D3BA",
-  hemi: 1.15,
+  hemi: 1.3,
 };
 
 /** Bedeckter Himmel bei Regen (überschreibt nur Himmel und Licht). */
@@ -82,6 +86,8 @@ function overcast(p: Palette): Palette {
     skyHorizon: "#EEF2F4",
     cloud: "#F2F4F6",
     sun: p.sun * 0.85,
+    // etwas weniger Himmelslicht, damit Regen sichtbar trüber bleibt
+    hemi: p.hemi * 0.92,
   };
 }
 
@@ -254,6 +260,51 @@ function Window({ x, y, p }: { x: number; y: number; p: Palette }) {
   );
 }
 
+const GRATE = "#7E868E";
+const GRATE_SLOT = "#4F565D";
+
+/** Längsfugen der Gehweg-Platten (versetzt je Reihe) – ruhiges Pflaster-Muster. */
+function PavingJoints({ p }: { p: Palette }) {
+  // Reihen zwischen den Querfugen (z −1.2 / 0.9 / 3) – vor der Wand bis nach vorn
+  const rows: [number, number][] = [
+    [WALL_Z + 0.3, -1.2],
+    [-1.2, 0.9],
+    [0.9, 3],
+    [3, 6],
+  ];
+  return (
+    <>
+      {rows.flatMap(([z0, z1], row) =>
+        Array.from({ length: 11 }, (_, i) => {
+          // Versatz 0.375: keine Fuge auf x = 0 (sähe aus wie eine Ziellinie)
+          const x = (i - 5) * 1.5 + 0.375 + (row % 2) * 0.75;
+          return (
+            <mesh key={`${row}-${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.014, (z0 + z1) / 2]} material={lowpoly(p.groundLine)}>
+              <planeGeometry args={[0.04, z1 - z0]} />
+            </mesh>
+          );
+        }),
+      )}
+    </>
+  );
+}
+
+/** Gully-Rost seitlich vor den Tonnen, neben der Wurfbahn. */
+function Gully() {
+  return (
+    <group position={[1.5, 0, 1.45]} rotation={[0, 0.06, 0]}>
+      <mesh position={[0, 0.02, 0]} material={lowpoly(GRATE)}>
+        <boxGeometry args={[0.46, 0.016, 0.32]} />
+      </mesh>
+      {[-0.135, -0.045, 0.045, 0.135].map((gx) => (
+        <mesh key={gx} position={[gx, 0.03, 0]} material={lowpoly(GRATE_SLOT)}>
+          <boxGeometry args={[0.045, 0.008, 0.24]} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 function Drainpipe({ x, p }: { x: number; p: Palette }) {
   return (
     <group position={[x, 0, WALL_Z + 0.22]}>
@@ -325,18 +376,25 @@ const BrickWall = memo(function BrickWall({ p }: { p: Palette }) {
   );
 });
 
-/** Lattenzaun in einem Draw-Call. */
+/** Halbe Breite der Hecke in der Zaunmitte – reicht auch hinter 6 Tonnen (bis ±3,76). */
+const HEDGE_HALF = 3.3;
+/** Latten nur seitlich der Hecke: hinter den Tonnen bleibt es ruhig. */
+const PICKETS_X = Array.from({ length: 36 }, (_, i) => -8.75 + i * 0.5).filter(
+  (x) => Math.abs(x) > HEDGE_HALF,
+);
+
+/** Lattenzaun in einem Draw-Call, in der Mitte eine ruhige Hecke. */
 const PicketFence = memo(function PicketFence({ p }: { p: Palette }) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  const count = 36;
+  const count = PICKETS_X.length;
   useLayoutEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
     const m = new THREE.Matrix4();
-    for (let i = 0; i < count; i++) {
-      m.makeTranslation(-8.75 + i * 0.5, 0.5, WALL_Z);
+    PICKETS_X.forEach((x, i) => {
+      m.makeTranslation(x, 0.5, WALL_Z);
       mesh.setMatrixAt(i, m);
-    }
+    });
     mesh.instanceMatrix.needsUpdate = true;
   }, []);
   const mat = lowpoly(p.fence);
@@ -350,6 +408,11 @@ const PicketFence = memo(function PicketFence({ p }: { p: Palette }) {
           <boxGeometry args={[18, 0.08, 0.04]} />
         </mesh>
       ))}
+      {/* Hecke: eine ruhige grüne Fläche statt Latten hinter den Tonnen;
+          umschließt die Querlatten (Tiefe 0,5 um WALL_Z) */}
+      <mesh position={[0, 0.5, WALL_Z]} material={lowpoly(p.leaves[1])}>
+        <boxGeometry args={[HEDGE_HALF * 2 + 0.2, 1.0, 0.5]} />
+      </mesh>
     </group>
   );
 });
@@ -395,6 +458,152 @@ function BrickScene({ p }: { p: Palette }) {
   );
 }
 
+/** Hinterhof (Trickwürfe): Ziegelwand mit Fallrohr, Wandlampe, Baum und Busch – Kulisse für Wind, rollende Tonnen und Deckel. */
+function YardScene({ p }: { p: Palette }) {
+  return (
+    <>
+      <mesh position={[0, 1.9, WALL_Z]} material={lowpoly(p.mortar)}>
+        <boxGeometry args={[14, 3.8, 0.24]} />
+      </mesh>
+      <BrickWall p={p} />
+      <mesh position={[0, 3.86, WALL_Z + 0.1]} material={lowpoly(p.plinth)} castShadow>
+        <boxGeometry args={[14, 0.16, 0.5]} />
+      </mesh>
+      <Drainpipe x={-3.1} p={p} />
+      <WallLamp x={3.0} y={2.7} p={p} />
+      <Tree x={-3.6} z={-1.7} s={1.15} p={p} />
+      <Bush x={3.4} z={-1.9} s={0.9} p={p} />
+    </>
+  );
+}
+
+/** Straße (Trickwürfe): vorn der Gehweg mit den Tonnen, dahinter Bordstein, Asphalt mit Zebrastreifen und
+ *  Mittellinie, drüben eine Häuserzeile mit Laterne und Ampel (die Ampel steht in traffic-light.tsx). */
+const STREET_HOUSES: [number, number, number, string][] = [[-7.5,3.4,4.4,"#D96C5B"],[-4,3.2,5.6,"#E9CF9B"],[-0.6,3.4,4,"#8DB6D9"],[2.9,3.2,5.2,"#F0B35A"],[6.3,3.4,4.6,"#B7C98A"],[9.6,3.2,5.4,"#E2A9B8"]];
+
+function Car({ x, z, body, van }: { x: number; z: number; body: string; van?: boolean }) {
+  const len = van ? 2.6 : 2.2;
+  return (
+    <group position={[x, 0, z]}>
+      <mesh position={[0, 0.5, 0]} material={lowpoly(body)}>
+        <boxGeometry args={[len, 0.6, 1.0]} />
+      </mesh>
+      <mesh position={[van ? 0.15 : -0.1, van ? 1.05 : 0.98, 0]} material={lowpoly(body)}>
+        <boxGeometry args={[van ? len - 0.3 : 1.2, van ? 0.6 : 0.46, 0.92]} />
+      </mesh>
+      <mesh position={[van ? 0.15 : -0.1, van ? 1.08 : 1.0, 0.47]} material={lowpoly("#BFE3F5")}>
+        <boxGeometry args={[van ? len - 0.6 : 1.0, 0.34, 0.02]} />
+      </mesh>
+      {[-1, 1].map((sx) => (
+        <mesh key={sx} position={[sx * len * 0.32, 0.22, 0.5]} rotation={[Math.PI / 2, 0, 0]} material={lowpoly("#20252B")}>
+          <cylinderGeometry args={[0.22, 0.22, 0.14, 12]} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function StreetScene({ p }: { p: Palette }) {
+  const asphalt = lowpoly("#4A4F57");
+  const paint = lowpoly("#F4F4EE");
+  return (
+    <>
+      {/* Bordstein und Asphalt */}
+      <mesh position={[0, 0.06, -1.7]} material={lowpoly("#C9C5BC")}>
+        <boxGeometry args={[40, 0.12, 0.3]} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, -6.4]} material={asphalt}>
+        <planeGeometry args={[60, 8.6]} />
+      </mesh>
+      {/* Mittellinie (gestrichelt) */}
+      {Array.from({ length: 15 }, (_, i) => -8.4 + i * 1.2).map((x) => (
+        <mesh key={x} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.03, -6.4]} material={paint}>
+          <planeGeometry args={[0.6, 0.12]} />
+        </mesh>
+      ))}
+      {/* Zebrastreifen quer zur Fahrbahn */}
+      {[-1.8, -1.2, -0.6, 0, 0.6, 1.2, 1.8].map((x) => (
+        <mesh key={x} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.03, -5.0]} material={paint}>
+          <planeGeometry args={[0.34, 4.0]} />
+        </mesh>
+      ))}
+      {/* Gehweg drüben */}
+      <mesh position={[0, 0.06, -10.7]} material={lowpoly("#C9C5BC")}>
+        <boxGeometry args={[40, 0.12, 0.3]} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, -12.0]} material={lowpoly(p.ground)}>
+        <planeGeometry args={[60, 2.4]} />
+      </mesh>
+      {/* Häuserzeile auf der anderen Straßenseite */}
+      {STREET_HOUSES.map(([x, w, h, color]) => (
+        <group key={x} position={[x, 0, -14]}>
+          <mesh position={[0, h / 2, 0]} material={lowpoly(color)}>
+            <boxGeometry args={[w, h, 2]} />
+          </mesh>
+          <mesh position={[0, h + 0.15, 0]} material={lowpoly(p.roof)}>
+            <boxGeometry args={[w + 0.2, 0.3, 2.2]} />
+          </mesh>
+          {[0.45, 0.62].map((fy) =>
+            [-0.28, 0.28].map((fx) => (
+              <mesh key={fy + "," + fx} position={[fx * w, h * fy + 0.4, 1.02]} material={lowpoly(p.glass)}>
+                <boxGeometry args={[0.55, 0.7, 0.04]} />
+              </mesh>
+            )),
+          )}
+          <mesh position={[0, 0.8, 1.02]} material={lowpoly("#6B4A33")}>
+            <boxGeometry args={[0.7, 1.6, 0.05]} />
+          </mesh>
+        </group>
+      ))}
+      {/* Zwei Autos auf der Fahrbahn: rotes Auto links, gelber Lieferwagen rechts */}
+      <Car x={-2.3} z={-7.4} body="#D9453A" />
+      <Car x={2.4} z={-7.4} body="#F2C04A" van />
+      {/* Baustelle drüben: Kranmast (ragt oben aus dem Bild – der Kran hängt dort die Glasscheibe ein), Bauzaun, Container */}
+      <group position={[-3.4, 0, -10.8]}>
+        <mesh position={[0, 6, 0]} material={lowpoly("#F2C04A")}>
+          <boxGeometry args={[0.6, 12, 0.6]} />
+        </mesh>
+        {[0.8, 2.0, 3.2, 4.4, 5.6, 6.8, 8.0].map((y) => (
+          <mesh key={y} position={[0, y, 0]} material={lowpoly("#8A6A1E")}>
+            <boxGeometry args={[0.66, 0.1, 0.66]} />
+          </mesh>
+        ))}
+      </group>
+      <mesh position={[3.9, 0.7, -10.8]} material={lowpoly("#3D6FB6")}>
+        <boxGeometry args={[2.6, 1.4, 1.2]} />
+      </mesh>
+      <group position={[-1.0, 0, -10.3]}>
+        {Array.from({ length: 12 }, (_, i) => i * 0.16).map((dx) => (
+          <mesh key={dx} position={[dx, 0.9, 0]} material={lowpoly("#F28C28")}>
+            <boxGeometry args={[0.05, 1.5, 0.05]} />
+          </mesh>
+        ))}
+        {[0.25, 1.55].map((y) => (
+          <mesh key={y} position={[0.88, y, 0]} material={lowpoly("#F28C28")}>
+            <boxGeometry args={[1.95, 0.07, 0.07]} />
+          </mesh>
+        ))}
+        <mesh position={[0.88, 0.9, 0.03]} material={lowpoly("#FFFFFF")}>
+          <boxGeometry args={[0.7, 0.3, 0.02]} />
+        </mesh>
+      </group>
+      {/* Laterne auf dem Gehweg drüben */}
+      <group position={[-2.0, -0.8, -10.5]}>
+        <mesh position={[0, 1.8, 0]} material={lowpoly(p.metal)}>
+          <cylinderGeometry args={[0.06, 0.08, 3.6, 8]} />
+        </mesh>
+        <mesh position={[0.25, 3.58, 0]} material={lowpoly(p.metal)}>
+          <boxGeometry args={[0.6, 0.07, 0.07]} />
+        </mesh>
+        <mesh position={[0.5, 3.5, 0]}>
+          <icosahedronGeometry args={[0.16, 0]} />
+          <meshBasicMaterial color="#FFF2C9" />
+        </mesh>
+      </group>
+    </>
+  );
+}
+
 function GardenScene({ p }: { p: Palette }) {
   return (
     <>
@@ -418,6 +627,308 @@ function GardenScene({ p }: { p: Palette }) {
   );
 }
 
+
+/* ── Küche (Trickwürfe) ─────────────────────────────────────── */
+
+/** Lage des Küchenfensters (x): so, dass es auf kleinen Handys im Bild liegt (Vorhang im Wind-Parcours). */
+export const KITCHEN_WINDOW_X = 1.7;
+
+const KITCHEN = {
+  wall: "#F6E7CF",
+  tileA: "#EFE4D2",
+  tileB: "#E0D0B8",
+  backsplash: "#D3E8E6",
+  grout: "#BFD6D3",
+  wood: "#C99B6D",
+  woodDark: "#A27447",
+  counter: "#D8D2C7",
+  glass: "#CDEBFA",
+  frame: "#FFFFFF",
+  pot: "#D9744F",
+  leaf: "#6FBF73",
+  kettle: "#B9C2CC",
+};
+
+/** Boden: helle Grundfläche + dunklere Fliesen im Schachbrett (gebacken, ein Zeichenaufruf). */
+function KitchenFloor() {
+  const tiles: [number, number][] = [];
+  const size = 0.9;
+  for (let ix = -9; ix <= 9; ix++)
+    for (let iz = -3; iz <= 7; iz++) if ((ix + iz) % 2 === 0) tiles.push([ix * size, -1.2 + iz * size]);
+  return (
+    <>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 1.5]} material={lowpoly(KITCHEN.tileA)} receiveShadow>
+        <planeGeometry args={[30, 20]} />
+      </mesh>
+      {tiles.map(([x, z]) => (
+        <mesh key={`${x}|${z}`} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.01, z]} material={lowpoly(KITCHEN.tileB)}>
+          <planeGeometry args={[size, size]} />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
+/** Hängeschrank an der Seite (hinter den Tonnen bleibt es ruhig). */
+function UpperCabinet({ x }: { x: number }) {
+  return (
+    <group position={[x, 2.95, WALL_Z + 0.42]}>
+      <mesh material={lowpoly(KITCHEN.wood)} castShadow>
+        <boxGeometry args={[2.6, 1.2, 0.5]} />
+      </mesh>
+      <mesh position={[0, 0, 0.26]} material={lowpoly(KITCHEN.woodDark)}>
+        <boxGeometry args={[0.03, 1.1, 0.02]} />
+      </mesh>
+      {[-0.25, 0.25].map((dx) => (
+        <mesh key={dx} position={[dx, -0.35, 0.27]} material={lowpoly(KITCHEN.woodDark)}>
+          <boxGeometry args={[0.04, 0.2, 0.04]} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function KitchenScene() {
+  const seams = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6];
+  return (
+    <>
+      {/* Wand + Fliesenspiegel mit Fugen */}
+      <mesh position={[0, 3, WALL_Z]} material={lowpoly(KITCHEN.wall)} receiveShadow>
+        <boxGeometry args={[18, 6, 0.3]} />
+      </mesh>
+      <mesh position={[0, 1.5, WALL_Z + 0.17]} material={lowpoly(KITCHEN.backsplash)}>
+        <boxGeometry args={[18, 1.1, 0.04]} />
+      </mesh>
+      {[1.17, 1.5, 1.83].map((y) => (
+        <mesh key={y} position={[0, y, WALL_Z + 0.2]} material={lowpoly(KITCHEN.grout)}>
+          <boxGeometry args={[18, 0.025, 0.02]} />
+        </mesh>
+      ))}
+
+      {/* Arbeitsplatte mit Unterschränken */}
+      <mesh position={[0, 0.925, WALL_Z + 0.5]} material={lowpoly(KITCHEN.counter)} castShadow receiveShadow>
+        <boxGeometry args={[18, 0.1, 0.8]} />
+      </mesh>
+      <mesh position={[0, 0.44, WALL_Z + 0.46]} material={lowpoly(KITCHEN.wood)} receiveShadow>
+        <boxGeometry args={[18, 0.88, 0.72]} />
+      </mesh>
+      {seams.map((x) => (
+        <mesh key={x} position={[x, 0.44, WALL_Z + 0.83]} material={lowpoly(KITCHEN.woodDark)}>
+          <boxGeometry args={[0.03, 0.8, 0.02]} />
+        </mesh>
+      ))}
+
+      {/* Hängeschränke an den Seiten, Fenster daneben */}
+      <UpperCabinet x={-4.6} />
+      <UpperCabinet x={4.6} />
+      <group position={[KITCHEN_WINDOW_X, 2.55, WALL_Z + 0.17]}>
+        <mesh material={lowpoly(KITCHEN.frame)}>
+          <boxGeometry args={[1.3, 1.05, 0.06]} />
+        </mesh>
+        <mesh position={[0, 0, 0.035]} material={lowpoly(KITCHEN.glass, { emissive: "#6FA8C8" })}>
+          <boxGeometry args={[1.14, 0.9, 0.02]} />
+        </mesh>
+        <mesh position={[0, 0, 0.05]} material={lowpoly(KITCHEN.frame)}>
+          <boxGeometry args={[0.05, 0.9, 0.02]} />
+        </mesh>
+      </group>
+
+      {/* Kleinigkeiten auf der Arbeitsplatte: Blumentopf links, Wasserkocher rechts */}
+      <group position={[-3.0, 0.98, WALL_Z + 0.55]}>
+        <mesh position={[0, 0.17, 0]} material={lowpoly(KITCHEN.pot)} castShadow>
+          <cylinderGeometry args={[0.2, 0.15, 0.34, 8]} />
+        </mesh>
+        <mesh position={[0, 0.5, 0]} material={lowpoly(KITCHEN.leaf)} castShadow>
+          <icosahedronGeometry args={[0.26, 0]} />
+        </mesh>
+      </group>
+      <group position={[3.3, 0.98, WALL_Z + 0.55]}>
+        <mesh position={[0, 0.2, 0]} material={lowpoly(KITCHEN.kettle)} castShadow>
+          <cylinderGeometry args={[0.2, 0.24, 0.4, 8]} />
+        </mesh>
+        <mesh position={[0, 0.43, 0]} material={lowpoly(KITCHEN.woodDark)}>
+          <sphereGeometry args={[0.06, 6, 4]} />
+        </mesh>
+        <mesh position={[0.25, 0.28, 0]} rotation={[0, 0, -0.9]} material={lowpoly(KITCHEN.kettle)}>
+          <cylinderGeometry args={[0.03, 0.05, 0.22, 6]} />
+        </mesh>
+      </group>
+    </>
+  );
+}
+
+/* ── Büro (Trickwürfe) ──────────────────────────────────────── */
+
+const OFFICE = {
+  wall: "#E9EDF2",
+  wainscot: "#CBD3DD",
+  carpetA: "#B9C1CC",
+  carpetB: "#ACB5C1",
+  deskTop: "#D9C3A1",
+  deskBody: "#5F6B7C",
+  screen: "#2B2F36",
+  glow: "#6FA8D8",
+  keys: "#C9CFD8",
+  shelf: "#7B5E3C",
+  glass: "#CDEBFA",
+  frame: "#FFFFFF",
+  slat: "#F2F4F7",
+  pot: "#D9744F",
+  leaf: "#6FBF73",
+  board: "#FFFFFF",
+};
+const FOLDERS = ["#E2574C", "#3D82D9", "#2FA86E", "#F5B800", "#8E5BD6", "#E2574C", "#3D82D9"];
+
+/** Boden: Teppichfliesen im Schachbrett (gebacken, ein Zeichenaufruf). */
+function OfficeFloor() {
+  const tiles: [number, number][] = [];
+  const size = 1.1;
+  for (let ix = -8; ix <= 8; ix++)
+    for (let iz = -3; iz <= 6; iz++) if ((ix + iz) % 2 === 0) tiles.push([ix * size, -1.3 + iz * size]);
+  return (
+    <>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, 1.5]} material={lowpoly(OFFICE.carpetA)} receiveShadow>
+        <planeGeometry args={[30, 20]} />
+      </mesh>
+      {tiles.map(([x, z]) => (
+        <mesh key={`${x}|${z}`} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.01, z]} material={lowpoly(OFFICE.carpetB)}>
+          <planeGeometry args={[size, size]} />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
+/** Monitor auf dem Schreibtisch (Fuß, Rahmen, leuchtender Bildschirm). */
+function OfficeMonitor({ x }: { x: number }) {
+  return (
+    <group position={[x, 1.0, WALL_Z + 0.5]}>
+      <mesh position={[0, 0.03, 0]} material={lowpoly("#3A3F47")}>
+        <boxGeometry args={[0.34, 0.03, 0.22]} />
+      </mesh>
+      <mesh position={[0, 0.17, 0]} material={lowpoly("#3A3F47")}>
+        <boxGeometry args={[0.05, 0.26, 0.05]} />
+      </mesh>
+      <mesh position={[0, 0.5, 0]} material={lowpoly(OFFICE.screen)} castShadow>
+        <boxGeometry args={[0.95, 0.56, 0.05]} />
+      </mesh>
+      <mesh position={[0, 0.5, 0.03]} material={lowpoly(OFFICE.glow, { emissive: "#3B6C94" })}>
+        <boxGeometry args={[0.86, 0.47, 0.01]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Aktenregal an der Seite: Bretter mit bunten Ordnern. */
+function OfficeShelf({ x }: { x: number }) {
+  return (
+    <group position={[x, 2.15, WALL_Z + 0.32]}>
+      <mesh material={lowpoly(OFFICE.shelf)} castShadow>
+        <boxGeometry args={[2.1, 2.4, 0.04]} />
+      </mesh>
+      {[-0.95, -0.35, 0.25, 0.85].map((y) => (
+        <group key={y}>
+          <mesh position={[0, y, 0.15]} material={lowpoly(OFFICE.shelf)}>
+            <boxGeometry args={[2.1, 0.04, 0.3]} />
+          </mesh>
+          {FOLDERS.map((c, i) => (
+            <mesh key={i} position={[-0.8 + i * 0.27, y + 0.2, 0.15]} material={lowpoly(c)}>
+              <boxGeometry args={[0.13, 0.36, 0.22]} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+      <mesh position={[-1.03, 0, 0.15]} material={lowpoly(OFFICE.shelf)}>
+        <boxGeometry args={[0.04, 2.4, 0.3]} />
+      </mesh>
+      <mesh position={[1.03, 0, 0.15]} material={lowpoly(OFFICE.shelf)}>
+        <boxGeometry args={[0.04, 2.4, 0.3]} />
+      </mesh>
+    </group>
+  );
+}
+
+function OfficeScene() {
+  return (
+    <>
+      {/* Wand mit helleren Paneelen unten und einer Leiste */}
+      <mesh position={[0, 3, WALL_Z]} material={lowpoly(OFFICE.wall)} receiveShadow>
+        <boxGeometry args={[18, 6, 0.3]} />
+      </mesh>
+      <mesh position={[0, 0.55, WALL_Z + 0.17]} material={lowpoly(OFFICE.wainscot)}>
+        <boxGeometry args={[18, 1.1, 0.04]} />
+      </mesh>
+      <mesh position={[0, 1.12, WALL_Z + 0.2]} material={lowpoly("#9FA9B6")}>
+        <boxGeometry args={[18, 0.04, 0.06]} />
+      </mesh>
+
+      {/* Schreibtisch über die ganze Breite */}
+      <mesh position={[0, 0.96, WALL_Z + 0.5]} material={lowpoly(OFFICE.deskTop)} castShadow receiveShadow>
+        <boxGeometry args={[18, 0.06, 0.8]} />
+      </mesh>
+      <mesh position={[0, 0.46, WALL_Z + 0.42]} material={lowpoly(OFFICE.deskBody)} receiveShadow>
+        <boxGeometry args={[18, 0.9, 0.6]} />
+      </mesh>
+      {[-6, -4, -2, 0, 2, 4, 6].map((x) => (
+        <mesh key={x} position={[x, 0.46, WALL_Z + 0.73]} material={lowpoly("#4C5766")}>
+          <boxGeometry args={[0.03, 0.82, 0.02]} />
+        </mesh>
+      ))}
+
+      {/* Details nur an den Seiten (hinter den Tonnen bleibt es ruhig) */}
+      <OfficeMonitor x={-2.3} />
+      <OfficeMonitor x={3.6} />
+      <mesh position={[-2.3, 0.99, WALL_Z + 0.85]} material={lowpoly(OFFICE.keys)}>
+        <boxGeometry args={[0.55, 0.025, 0.18]} />
+      </mesh>
+      <OfficeShelf x={-4.7} />
+
+      {/* Whiteboard */}
+      <group position={[-2.1, 2.5, WALL_Z + 0.17]}>
+        <mesh material={lowpoly("#B7C0CC")}>
+          <boxGeometry args={[1.5, 0.98, 0.04]} />
+        </mesh>
+        <mesh position={[0, 0, 0.025]} material={lowpoly(OFFICE.board)}>
+          <boxGeometry args={[1.4, 0.88, 0.01]} />
+        </mesh>
+        {[0.25, 0.05, -0.15].map((y, i) => (
+          <mesh key={y} position={[-0.2 + i * 0.05, y, 0.035]} material={lowpoly(i === 1 ? "#3D82D9" : "#9AA3AC")}>
+            <boxGeometry args={[0.8 - i * 0.12, 0.03, 0.005]} />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Fenster mit Jalousie (gleiche Stelle wie in der Küche) */}
+      <group position={[KITCHEN_WINDOW_X, 2.55, WALL_Z + 0.17]}>
+        <mesh material={lowpoly(OFFICE.frame)}>
+          <boxGeometry args={[1.3, 1.05, 0.06]} />
+        </mesh>
+        <mesh position={[0, 0, 0.035]} material={lowpoly(OFFICE.glass, { emissive: "#6FA8C8" })}>
+          <boxGeometry args={[1.14, 0.9, 0.02]} />
+        </mesh>
+        {[0.34, 0.2, 0.06].map((y) => (
+          <mesh key={y} position={[0, y, 0.055]} material={lowpoly(OFFICE.slat)}>
+            <boxGeometry args={[1.14, 0.05, 0.01]} />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Zimmerpflanze rechts */}
+      <group position={[2.35, 0, WALL_Z + 0.75]}>
+        <mesh position={[0, 0.25, 0]} material={lowpoly(OFFICE.pot)} castShadow>
+          <cylinderGeometry args={[0.26, 0.2, 0.5, 8]} />
+        </mesh>
+        <mesh position={[0, 0.85, 0]} material={lowpoly(OFFICE.leaf)} castShadow>
+          <icosahedronGeometry args={[0.45, 0]} />
+        </mesh>
+        <mesh position={[0.18, 1.2, 0.05]} material={lowpoly("#58A85D")} castShadow>
+          <icosahedronGeometry args={[0.3, 0]} />
+        </mesh>
+      </group>
+    </>
+  );
+}
+
 /* ── Bühne ─────────────────────────────────────────────────── */
 
 export const Stage = memo(function Stage({
@@ -436,6 +947,36 @@ export const Stage = memo(function Stage({
   );
   const p = useMemo(() => (weather === "rain" ? overcast(LIGHT) : LIGHT), [weather]);
   const garden = scene === "garten";
+
+  // Drinnen: kein Himmel, kein Wetter – Küche mit Fliesenboden oder Büro mit Teppichfliesen
+  if (scene === "kueche" || scene === "buero") {
+    const wall = scene === "buero" ? OFFICE.wall : KITCHEN.wall;
+    return (
+      <>
+        <color attach="background" args={[wall]} />
+        <fog attach="fog" args={[wall, 18, 44]} />
+        <hemisphereLight args={["#FFF6E6", "#D8C7AE", 1.15]} />
+        <directionalLight
+          position={[3, 8, 6]}
+          intensity={p.sun}
+          color="#FFF1DC"
+          castShadow
+          shadow-mapSize-width={1024}
+          shadow-mapSize-height={1024}
+          shadow-camera-left={-6}
+          shadow-camera-right={6}
+          shadow-camera-top={6}
+          shadow-camera-bottom={-6}
+          shadow-camera-far={30}
+          shadow-bias={-0.0006}
+        />
+        <Baked>
+          {scene === "buero" ? <OfficeFloor /> : <KitchenFloor />}
+          {scene === "buero" ? <OfficeScene /> : <KitchenScene />}
+        </Baked>
+      </>
+    );
+  }
 
   return (
     <>
@@ -486,9 +1027,16 @@ export const Stage = memo(function Stage({
         </>
       )}
 
-      {scene === "haus" && <HouseScene p={p} />}
-      {scene === "ziegel" && <BrickScene p={p} />}
-      {garden && <GardenScene p={p} />}
+      {/* Kulisse gebacken: wenige Zeichenaufrufe statt Dutzender */}
+      <Baked>
+        {!garden && <PavingJoints p={p} />}
+        {!garden && <Gully />}
+        {scene === "haus" && <HouseScene p={p} />}
+        {scene === "ziegel" && <BrickScene p={p} />}
+        {scene === "hof" && <YardScene p={p} />}
+        {scene === "strasse" && <StreetScene p={p} />}
+        {garden && <GardenScene p={p} />}
+      </Baked>
 
       <Clouds color={p.cloud} calm={calm} />
       {weather === "rain" && !calm && <Rain />}

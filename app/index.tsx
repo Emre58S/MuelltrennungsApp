@@ -1,9 +1,9 @@
-// Datei: app/index.tsx
+// Datei: app/index.tsx — Einstieg: direkt in die Bereichs-Hülle (Pfad · Online · Regal)
 
 import { Redirect } from "expo-router";
 
+import { HOME } from "@/utils/nav";
+
 export default function IndexScreen() {
-  // PLAYTESTING:
-  // Login vorübergehend überspringen und direkt zur App.
-  return <Redirect href="/(tabs)" />;
+  return <Redirect href={HOME} />;
 }

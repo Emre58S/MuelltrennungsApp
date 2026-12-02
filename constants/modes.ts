@@ -36,18 +36,14 @@ export const MODES: ModeConfig[] = [
     descKey: "mode.time.desc",
     icon: "clock",
   },
-  {
-    mode: "aim",
-    titleKey: "mode.aim.title",
-    descKey: "mode.aim.desc",
-    icon: "crosshair",
-  },
+  // „Zielwurf“ (mode: "aim") ist ausgeblendet (Nutzer, 29.10.): Trickwürfe
+  // übernehmen das Zielen. Spiellogik bleibt, falls er zurückkommt.
 ];
 
 /** Im Hauptmenü steht je Modus eine Tonne – dort immer genau 3. */
 export const MENU_MODES: ModeConfig[] = MODES.filter((m) => m.mode !== "aim");
 
-/** Modi mit 60-Sekunden-Uhr. */
+/** Modi mit 30-Sekunden-Uhr. */
 export function isTimed(mode: GameMode): boolean {
   return mode === "time" || mode === "aim";
 }
@@ -62,16 +58,17 @@ function isGameMode(value: string | null): value is GameMode {
 
 export async function getLastMode(): Promise<GameMode> {
   const stored = await getItem(StorageKeys.LAST_MODE);
-  return isGameMode(stored) ? stored : "endless";
+  // ausgeblendeter Zielwurf → wieder mit „Üben“ weitermachen
+  return isGameMode(stored) && stored !== "aim" ? stored : "endless";
 }
 
 /** Tagesaufgabe: 10 feste Gegenstände (für alle gleich), Ablauf wie „Üben“. */
 export function startDaily() {
-  router.push({ pathname: "/(tabs)/runde", params: { mode: "endless", daily: "1" } });
+  router.push({ pathname: "/runde", params: { mode: "endless", daily: "1" } });
 }
 
 /** Startet das Spiel und merkt sich den Modus für „Weiter mit …“. */
 export function startGame(mode: GameMode) {
   setItem(StorageKeys.LAST_MODE, mode);
-  router.push({ pathname: "/(tabs)/runde", params: { mode } });
+  router.push({ pathname: "/runde", params: { mode } });
 }
