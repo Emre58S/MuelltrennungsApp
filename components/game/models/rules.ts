@@ -39,7 +39,7 @@ const MODEL_RULES: [RegExp, string][] = [
   [/chipstuete|chipstute/, "chips"],
   [/styropor/, "styro"],
   [/zahnpasta|tube/, "tube"],
-  [/butterverpackung/, "butter"],
+  [/ketchup/, "ketchup"],
   [/eisverpackung/, "icecream"],
   // Restmüll
   [/zahnbuerste|zahnburste/, "toothbrush"],

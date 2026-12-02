@@ -139,7 +139,7 @@ const TRICKY: string[][] = [
     "Wattestäbchen",
     "Alte Zahnbürste",
     "Zahnpastatube",
-    "Butterverpackung",
+    "Ketchupflasche",
     "Kerzenreste",
   ],
 ];
@@ -163,7 +163,7 @@ const MIXED: string[] = [
   "Spraydose (leer)",
   "Alufolie",
   "Zahnpastatube",
-  "Butterverpackung",
+  "Ketchupflasche",
   "Backpapier",
   "Kaugummi",
   "Einwegrasierer",

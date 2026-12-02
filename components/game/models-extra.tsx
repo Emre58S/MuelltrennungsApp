@@ -171,23 +171,35 @@ export function renderExtraModel(key: string, name = ""): ReactElement | null {
         );
       }
       if (name.includes("prospekt")) {
-        // Werbeprospekt: dünn, knallgelb, roter Kopf, vier große Produktbilder
+        // Werbeprospekt wie vom Supermarkt: roter Kopf, volle Angebotsseite mit
+        // Preisschildern, unten links rollt sich die Ecke auf
+        const products = ["#B91C1C", "#F3F4F6", "#16A34A", "#EA580C", "#CA8A04", "#7C3AED", "#0284C7", "#DC2626", "#92400E"];
         return (
-          <group rotation={[0.85, -0.2, 0.08]}>
-            <Box size={[0.5, 0.012, 0.6]} color="#FDE047" />
-            <Box size={[0.49, 0.004, 0.098]} pos={[0, 0.009, -0.25]} color="#DC2626" />
-            {(
-              [
-                [-0.12, -0.08, "#16A34A"],
-                [0.12, -0.08, "#F97316"],
-                [-0.12, 0.15, "#2563EB"],
-                [0.12, 0.15, "#A16207"],
-              ] as [number, number, string][]
-            ).map(([x, z, col]) => (
-              <group key={`${x}${z}`}>
-                <Box size={[0.17, 0.004, 0.15]} pos={[x, 0.009, z]} color={col} />
-              </group>
-            ))}
+          <group rotation={[-0.45, -0.18, 0.14]} scale={1.32}>
+            {/* restliche Seiten darunter */}
+            <Part geo={G.box(0.44, 0.6, 0.018, 0.004)} pos={[0.004, -0.004, -0.017]} color="#F8FAFC" />
+            <Part geo={G.box(0.13, 0.1, 0.004, 0.001)} pos={[-0.14, -0.22, -0.007]} basic color="#FDE047" />
+            {/* Titelblatt: vorn Papier, Rückseite blau bedruckt */}
+            <Part geo={G.flyer(-0.22, 0.22, -0.3, 0.3, 0)} color="#E5E7EB" />
+            <Part geo={G.flyer(-0.22, 0.22, -0.3, 0.3, -0.004)} double color="#60A5FA" />
+            <Part geo={G.flyer(-0.22, 0.22, 0.185, 0.3, 0.004)} basic color="#DC2626" />
+            <Part geo={G.flyer(-0.2, -0.11, 0.2, 0.285, 0.007)} basic color="#FFFFFF" />
+            <Part geo={G.flyer(-0.18, -0.13, 0.222, 0.263, 0.01)} basic color="#DC2626" />
+            <Part geo={G.flyer(-0.07, 0.19, 0.245, 0.275, 0.007)} basic color="#FFFFFF" />
+            <Part geo={G.flyer(-0.07, 0.11, 0.205, 0.228, 0.007)} basic color="#FDE047" />
+            {products.map((col, i) => {
+              const x = -0.21 + (i % 3) * 0.142;
+              const y = 0.03 - Math.floor(i / 3) * 0.16;
+              return (
+                <group key={col}>
+                  <Part geo={G.flyer(x, x + 0.136, y, y + 0.148, 0.004)} basic color="#FFFFFF" />
+                  <Part geo={G.flyer(x + 0.025, x + 0.095, y + 0.055, y + 0.135, 0.007)} basic color={col === "#F3F4F6" ? "#FBCFE8" : col} />
+                  <Part geo={G.flyer(x + 0.025, x + 0.095, y + 0.08, y + 0.105, 0.0085)} basic color="#FEF3C7" />
+                  <Part geo={G.flyer(x + 0.06, x + 0.13, y + 0.008, y + 0.058, 0.01)} basic color={i % 2 ? "#FDE047" : "#DC2626"} />
+                  <Part geo={G.flyer(x + 0.072, x + 0.118, y + 0.025, y + 0.041, 0.013)} basic color={i % 2 ? "#DC2626" : "#FFFFFF"} />
+                </group>
+              );
+            })}
           </group>
         );
       }
@@ -521,70 +533,26 @@ export function renderExtraModel(key: string, name = ""): ReactElement | null {
       );
 
     case "fruitnet":
-      // Leerer, schlaffer Netzbeutel (ohne Obst – das lenkte zum Biomüll): feines rotes Netz,
-      // unten bauchig, oben zusammengerafft mit weißem Clip und gelbem Etikett, ein paar lose Fäden.
-      // Längsschnüre: Ellipse 0,19 breit / 0,23 hoch; Querringe liegen darauf
-      // (Radius = 0,19 · √(1 − (y/0,23)²))
+      // Leeres, schlaffes Zitronennetz: gelbe Fäden, zusammengerafft mit Band
+      // und bedrucktem Papieretikett
       return (
-        <group rotation={[0.5, 0.3, 1.15]} position={[0.02, -0.02, 0]} scale={[1.05, 1.35, 0.95]}>
-          {(
-            [
-              [-0.19, 0.105],
-              [-0.12, 0.152],
-              [-0.04, 0.183],
-              [0.04, 0.188],
-              [0.12, 0.162],
-              [0.19, 0.107],
-            ] as [number, number][]
-          ).map(([y, rad]) => (
-            <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]}>
-              <torusGeometry args={[rad, 0.011, 4, 18]} />
-              <meshLambertMaterial color="#EA580C" flatShading />
-            </mesh>
-          ))}
-          {[0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4].map((ang) => (
-            <mesh key={ang} rotation={[0, ang, 0]} scale={[0.95, 1.15, 0.95]}>
-              <torusGeometry args={[0.2, 0.011, 4, 18]} />
-              <meshLambertMaterial color="#EA580C" flatShading />
-            </mesh>
-          ))}
-          <Box size={[0.12, 0.07, 0.07]} pos={[0, 0.25, 0]} color="#F8FAFC" />
-          {/* zusammengeraffter Netzzipfel über dem Clip, drei lose Fäden */}
-          <mesh position={[0, 0.32, 0]}>
-            <cylinderGeometry args={[0.015, 0.035, 0.1, 8]} />
-            <meshLambertMaterial color="#EA580C" flatShading />
-          </mesh>
-          {[-0.5, 0, 0.5].map((rz) => (
-            <mesh key={rz} position={[rz * 0.07, 0.4, 0]} rotation={[0, 0, rz]}>
-              <cylinderGeometry args={[0.006, 0.006, 0.1, 5]} />
-              <meshLambertMaterial color="#EA580C" flatShading />
-            </mesh>
-          ))}
-          {/* Etikett vorn am Clip (Clip-Vorderseite z = 0,03) */}
-          <Box size={[0.13, 0.09, 0.008]} pos={[0.06, 0.22, 0.034]} color="#FDE047" />
-          <Box size={[0.09, 0.012, 0.004]} pos={[0.06, 0.235, 0.04]} color="#B45309" />
-          <Box size={[0.09, 0.012, 0.004]} pos={[0.06, 0.205, 0.04]} color="#B45309" />
+        <group rotation={[0.2, -0.2, 0.06]} position={[-0.01, -0.03, 0]} scale={1.05}>
+          <Part geo={G.net()} double color="#F5D60A" emissive="#8A7500" />
+          <Part geo={G.cyl(0.032, 0.032, 0.035, 10)} pos={[0.2, 0.004, 0]} rot={[0, 0, Math.PI / 2]} color="#B45309" />
+          <Part geo={G.tube(0.014, [0.2, 0.004, 0, 0.245, 0.012, 0.012, 0.275, 0.055, 0.01, 0.29, 0.09, 0])} color="#FFFFFF" emissive="#444444" />
+          <group position={[0.34, 0.18, 0]} rotation={[0, 0, -0.55]}>
+            <Part geo={G.box(0.1, 0.23, 0.008, 0.002)} color="#1D74C4" />
+            <Part geo={G.box(0.102, 0.075, 0.006, 0.001)} pos={[0, 0.045, 0.004]} basic color="#4D9A2A" />
+            <Part geo={G.box(0.045, 0.15, 0.004, 0.001)} pos={[0, -0.02, 0.01]} basic color="#FDE047" />
+          </group>
         </group>
       );
 
     case "bottlecap":
-      // Kronkorken: flache Metallkappe mit gezacktem Rand
+      // Kronkorken: einfarbige Metallkappe mit gewelltem Zackenrand
       return (
-        <group rotation={[0.9, 0.2, 0.1]}>
-          <Cyl r={0.18} h={0.05} color="#D4AF37" />
-          {Array.from({ length: 14 }, (_, i) => {
-            const a = (i / 14) * Math.PI * 2;
-            return (
-              <Box
-                key={i}
-                size={[0.06, 0.06, 0.035]}
-                pos={[Math.cos(a) * 0.19, -0.015, Math.sin(a) * 0.19]}
-                rot={[0, -a, 0]}
-                color="#B8932B"
-              />
-            );
-          })}
-          <Cyl r={0.12} h={0.052} pos={[0, 0.002, 0]} color="#DC2626" />
+        <group rotation={[0.7, 0.2, 0.15]} scale={1.3}>
+          <Part geo={G.crown()} double color="#D4AF37" metalness={0.6} />
         </group>
       );
 
@@ -852,28 +820,18 @@ export function renderExtraModel(key: string, name = ""): ReactElement | null {
       );
 
     case "capsule":
-      // Alu-Kaffeekapsel: lila Kegel mit breitem Rand, oben silberner
-      // Folienboden mit Einstichlöchern, Glanz auf der Wand
+      // Alu-Kaffeekapsel wie im Handel: aufrechter Kegelstumpf mit Silberrand,
+      // abgeschrägter Schulter und Wellenmuster
       return (
-        <group rotation={[0.85, 0.3, 0]}>
-          <Cyl r={0.1} rTop={0.15} h={0.16} color="#7C3AED" metalness={0.5} />
-          {/* gewölbte schmale Spitze unten (typisch Kapsel, kein Becher) */}
-          <mesh position={[0, -0.08, 0]} scale={[1, 0.35, 1]} castShadow>
-            <sphereGeometry args={[0.1, 16, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} />
-            <meshLambertMaterial color="#6D28D9" flatShading />
-          </mesh>
-          <Cyl r={0.19} h={0.016} pos={[0, 0.088, 0]} color="#8B5CF6" metalness={0.5} />
-          <Cyl r={0.15} h={0.006} pos={[0, 0.099, 0]} color="#D1D5DB" metalness={0.6} />
-          {(
-            [
-              [-0.05, 0.02],
-              [0.04, -0.04],
-              [0.03, 0.05],
-            ] as [number, number][]
-          ).map(([x, z]) => (
-            <Cyl key={`${x}${z}`} r={0.012} h={0.004} pos={[x, 0.103, z]} color="#374151" />
-          ))}
-          <Shine size={[0.02, 0.12, 0.004]} pos={[-0.058, 0, 0.111]} rot={[0.28, -0.5, 0]} />
+        <group rotation={[0.28, 0.1, -0.12]} scale={1.35}>
+          <Part
+            geo={G.lathe(40, [0.001, -0.152, 0.2, -0.152, 0.2, -0.138, 0.17, -0.134, 0.165, -0.13, 0.133, 0.11, 0.095, 0.155, 0.05, 0.168, 0.001, 0.168])}
+            color="#C9A056"
+            metalness={0.5}
+          />
+          <Part geo={G.capsuleWave()} double color="#E6CF9A" metalness={0.5} />
+          <Part geo={G.torus(0.2, 0.009, 8, 40)} pos={[0, -0.146, 0]} rot={[Math.PI / 2, 0, 0]} color="#E5E7EB" metalness={0.6} />
+          <Part geo={G.cyl(0.045, 0.048, 0.008, 24)} pos={[0, 0.17, 0]} color="#DDBE7A" metalness={0.5} />
         </group>
       );
 
@@ -896,14 +854,19 @@ export function renderExtraModel(key: string, name = ""): ReactElement | null {
       );
 
     case "tealight":
-      // Leere Teelicht-Hülle: flaches, offenes Alu-Schälchen, innen ein
-      // dunkles Dochtplättchen mit dickem Dochtrest (eine klare Form statt Kleinteilen)
+      // Eine leere Teelicht-Hülle: Alu-Schälchen mit Wachsresten und Dochthalter
       return (
-        <group rotation={[0.75, 0.3, 0]} scale={1.6}>
-          <Part geo={G.cyl(0.155, 0.155, 0.07, 24, true)} double color="#D1D5DB" metalness={0.6} />
-          <Part geo={G.circle(0.155, 24)} pos={[0, -0.035, 0]} rot={[-Math.PI / 2, 0, 0]} double color="#C0C8D4" metalness={0.6} />
-          <Part geo={G.cyl(0.04, 0.04, 0.006, 12)} pos={[0, -0.031, 0]} color="#6B7280" />
-          <Part geo={G.cyl(0.015, 0.015, 0.05, 8)} pos={[0, -0.003, 0]} color="#111827" />
+        <group rotation={[0.72, 0.25, 0.06]} scale={1.25}>
+          <Part geo={G.lathe(40, [0.001, -0.065, 0.185, -0.065, 0.198, -0.052, 0.204, 0.06, 0.214, 0.066])} double color="#C8D0DA" metalness={0.6} />
+          <Part geo={G.torus(0.212, 0.008, 6, 40)} pos={[0, 0.066, 0]} rot={[Math.PI / 2, 0, 0]} color="#EEF2F7" metalness={0.6} />
+          {/* Wachsreste am Boden und an der Wand */}
+          <Part geo={G.circle(0.183, 36)} pos={[0, -0.06, 0]} rot={[-Math.PI / 2, 0, 0]} color="#F4E9CF" />
+          <Part geo={G.circle(0.075, 9)} pos={[-0.075, -0.056, 0.04]} rot={[-Math.PI / 2, 0, 0]} color="#E58A7E" />
+          <Part geo={G.cyl(0.196, 0.193, 0.022, 14, true, 4.5, 1.1)} pos={[0, -0.042, 0]} double color="#F4E9CF" />
+          {/* Dochthalter */}
+          <Part geo={G.cyl(0.05, 0.056, 0.016, 20)} pos={[0, -0.05, 0]} color="#AEB8C4" metalness={0.6} />
+          <Part geo={G.torus(0.03, 0.007, 6, 20)} pos={[0, -0.04, 0]} rot={[Math.PI / 2, 0, 0]} color="#E5E9EF" metalness={0.6} />
+          <Part geo={G.cyl(0.012, 0.015, 0.07, 8)} pos={[0.004, -0.008, 0]} rot={[0, 0, -0.2]} color="#171310" />
         </group>
       );
 

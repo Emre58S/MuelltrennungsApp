@@ -40,7 +40,7 @@ export const ITEM_IMAGES: Record<string, number> = {
   "Getränkekarton": require("../assets/items/28.jpg"),
   "Plastiktüte": require("../assets/items/29.jpg"),
   "Alufolie": require("../assets/items/30.jpg"),
-  "Butterverpackung": require("../assets/items/31.jpg"),
+  "Ketchupflasche": require("../assets/items/31.jpg"),
   "Spülmittelflasche": require("../assets/items/32.jpg"),
   "Chipstüte": require("../assets/items/33.jpg"),
   "Styropor-Verpackung": require("../assets/items/34.jpg"),

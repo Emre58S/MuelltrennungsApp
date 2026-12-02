@@ -5,7 +5,13 @@ import { G, Part, LEAF_POINTS } from "./shared";
 import { type V3 } from "./shared";
 
 /** Umriss einer Kaffeefiltertüte (unten schmal, oben breit). */
-const FILTER = [-0.08, -0.21, 0.08, -0.21, 0.22, 0.21, -0.22, 0.21];
+// Umriss einer Brotscheibe (oben breit gewölbt)
+const BREAD_SLICE = [
+  -0.18, -0.18, 0.18, -0.18, 0.19, 0.04, 0.24, 0.09, 0.23, 0.15, 0.16, 0.2,
+  0.06, 0.22, -0.06, 0.22, -0.16, 0.2, -0.23, 0.15, -0.24, 0.09, -0.19, 0.04,
+];
+
+const FILTER =[-0.08, -0.21, 0.08, -0.21, 0.22, 0.21, -0.22, 0.21];
 
 export function renderBioModel(key: string, name: string) {
   switch (key) {
@@ -329,40 +335,28 @@ export function renderBioModel(key: string, name: string) {
 
     case "bread":
       return (
-        <group rotation={[0.15, -0.28, 0.08]}>
-          <Part
-            geo={G.ball(0.3, 20, 14)}
-            scale={[1.15, 0.7, 0.8]}
-            color="#B86629"
-            roughness={0.95}
-          />
-          {[-0.14, 0, 0.14].map((x) => (
-            <Part
-              key={x}
-              geo={G.box(0.05, 0.03, 0.2, 0.01)}
-              pos={[x, 0.2, 0.04]}
-              rot={[0.25, 0, 0.5]}
-              color="#F2C27A"
-              roughness={1}
-            />
-          ))}
-          {/* Schimmelflecken */}
-          {(
-            [
-              [0.2, 0.12, 0.15],
-              [-0.22, 0.1, 0.18],
-              [0.05, 0.2, -0.1],
-            ] as V3[]
-          ).map((p, i) => (
-            <Part
-              key={i}
-              geo={G.crumple(0.05, 0.3, i + 2, 1)}
-              pos={p}
-              flat
-              color={i === 1 ? "#9CA3AF" : "#7C9A6B"}
-              roughness={1}
-            />
-          ))}
+        // Angeschnittener Brotlaib als ein Teil: helle Schnittfläche mit Schimmelflecken
+        <group rotation={[0.22, -0.5, 0.04]} scale={1.15}>
+          <group position={[0, 0, -0.03]}>
+            <Part geo={G.poly(0.34, 0.025, BREAD_SLICE)} color="#A35A22" roughness={0.95} />
+            <Part geo={G.poly(0.006, 0, BREAD_SLICE)} pos={[0, 0, 0.2]} scale={0.84} color="#F4D9A6" roughness={1} />
+            {(
+              [
+                [-0.07, 0.09, 0.05],
+                [-0.02, 0.05, 0.03],
+                [-0.11, -0.08, 0.035],
+              ] as V3[]
+            ).map(([x, y, r]) => (
+              <Part
+                key={x}
+                geo={G.ball(r, 8, 6)}
+                pos={[x, y, 0.203]}
+                scale={[1, 1, 0.2]}
+                color="#5F8A5A"
+                roughness={1}
+              />
+            ))}
+          </group>
         </group>
       );
 

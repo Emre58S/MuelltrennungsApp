@@ -216,8 +216,8 @@ export const ITEMS: Item[] = [
     difficulty: "mittel",
   },
   {
-    emoji: "🧈",
-    name: "Butterverpackung",
+    emoji: "🍅",
+    name: "Ketchupflasche",
     category: "Gelber Sack",
     difficulty: "mittel",
   },

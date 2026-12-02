@@ -54,7 +54,7 @@ export const ITEMS_EN: Record<string, { name: string; fact?: string }> = {
   },
   Plastiktüte: { name: "Plastic bag" },
   Alufolie: { name: "Aluminium foil" },
-  Butterverpackung: { name: "Butter wrapper" },
+  Ketchupflasche: { name: "Ketchup bottle" },
   Spülmittelflasche: { name: "Washing-up liquid bottle" },
   Chipstüte: { name: "Crisp packet" },
   "Styropor-Verpackung": { name: "Polystyrene packaging" },

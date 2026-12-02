@@ -40,6 +40,127 @@ function polyShape(points: number[]) {
   return shape;
 }
 
+/** Halbe Dicke der aufgerissenen Tüte an der Stelle (x, y): unten flach verschweißt, oben offen */
+function bagDepth(x: number, y: number) {
+  const u = Math.min(Math.abs(x) / 0.25, 1);
+  const v = Math.min(Math.abs(Math.min(y, 0)) / 0.33, 1);
+  const open = y > 0 ? 1 - 0.5 * y : Math.sqrt(1 - v ** 4);
+  return 0.008 + 0.095 * open * (1 - u ** 4);
+}
+
+/** Breiten- und Tiefenfaktor der Tube in Höhe y */
+function squeezeFactors(y: number): [number, number] {
+  const t = Math.min(Math.max((y + 0.3) / 0.5, 0), 1);
+  const k = t * t * (3 - 2 * t);
+  return [1.55 - 0.55 * k, 0.08 + 0.92 * k];
+}
+
+/** Punkt auf der Zigarettenkippe: x längs, a rundherum; zur Spitze hin verkohlt */
+function buttPoint(x: number, a: number, lift: number) {
+  const char = Math.min(Math.max((-0.17 - x) / 0.09, 0), 1);
+  const r = 0.078 * (1 + char * 0.2 * Math.sin(a * 5 + x * 90) - char * char * 0.35) + lift;
+  return new THREE.Vector3(x, Math.cos(a) * r, Math.sin(a) * r);
+}
+
+/** Halbe Breite der Höschenwindel in Höhe y (−0,3 … 0,3), unten rund, mit Beinausschnitt */
+function diaperWidth(y: number) {
+  const pts = [-0.3, 0.1, -0.26, 0.18, -0.17, 0.25, -0.07, 0.222, 0.06, 0.255, 0.3, 0.285];
+  for (let i = 2; i < pts.length; i += 2) {
+    if (y <= pts[i]) {
+      const t = Math.max((y - pts[i - 2]) / (pts[i] - pts[i - 2]), 0);
+      return pts[i - 1] + (pts[i + 1] - pts[i - 1]) * t;
+    }
+  }
+  return pts[pts.length - 1];
+}
+
+/** Halbe Dicke der Höschenwindel: unten prall und gefüllt, oben offen */
+function diaperDepth(x: number, y: number) {
+  const u = Math.min(Math.abs(x) / diaperWidth(y), 1);
+  const t = Math.min(Math.max((y + 0.3) / 0.6, 0), 1);
+  const crease = 0.004 * Math.sin(x * 55 + y * 13) * Math.cos(y * 31 - x * 17);
+  return 0.008 + 0.1 * Math.sin(Math.PI * (0.1 + t * 0.7)) * (1 - u ** 4) + crease;
+}
+
+/** Umriss der Duschgel-Flasche: [Höhe, halbe Breite, halbe Tiefe] von unten nach oben */
+const GEL_RINGS = [
+  [-0.27, 0.15, 0.09],
+  [-0.16, 0.172, 0.096],
+  [0.02, 0.16, 0.09],
+  [0.2, 0.18, 0.096],
+  [0.3, 0.165, 0.082],
+  [0.345, 0.11, 0.055],
+  [0.36, 0.001, 0.001],
+];
+
+/** Umriss der Ketchup-Quetschflasche, in der Mitte tailliert */
+const KETCHUP_RINGS = [
+  [-0.25, 0.115, 0.08],
+  [-0.19, 0.152, 0.1],
+  [-0.04, 0.132, 0.092],
+  [0.13, 0.165, 0.106],
+  [0.24, 0.158, 0.098],
+  [0.31, 0.11, 0.07],
+  [0.34, 0.001, 0.001],
+];
+
+/** Vorderseite einer Flasche aus Ringen an der Stelle (x, y) */
+function gelDepth(x: number, y: number, rings: number[][] = GEL_RINGS) {
+  let i = 1;
+  while (i < rings.length - 1 && y > rings[i][0]) i++;
+  const [y0, w0, d0] = rings[i - 1];
+  const [y1, w1, d1] = rings[i];
+  const t = Math.min(Math.max((y - y0) / (y1 - y0), 0), 1);
+  const c = Math.min(Math.abs(x) / (w0 + (w1 - w0) * t), 1) ** 1.25;
+  return (d0 + (d1 - d0) * t) * Math.sqrt(1 - c * c) ** 0.8;
+}
+
+/** Fläche aus Ringen mit leicht eckig-ovalem Querschnitt */
+function loftRings(rings: number[][], n: number) {
+  const round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.8;
+  const pos: number[] = [];
+  const index: number[] = [];
+  for (const [y, w, d] of rings) {
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      pos.push(round(Math.sin(a)) * w, y, round(Math.cos(a)) * d);
+    }
+  }
+  for (let r = 0; r < rings.length - 1; r++) {
+    for (let i = 0; i < n; i++) {
+      const p = r * (n + 1) + i;
+      const q = p + n + 1;
+      index.push(p, p + 1, q, p + 1, q + 1, q);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** Punkt auf dem leeren Netzbeutel: s = 0 zusammengerafft (rechts) … 1 offenes Ende, a quer */
+function netPoint(s: number, a: number, side: number) {
+  // ovaler Umriss: zum offenen Ende hin wieder schmaler
+  const half = 0.025 + 0.225 * Math.sin(s * Math.PI * 0.87) ** 0.75;
+  return new THREE.Vector3(
+    0.2 - s * 0.47 + 0.03 * a * a * s - 0.04 * (1 - a * a) * s ** 3,
+    a * half + 0.012 * Math.sin(s * 13 + a * 3),
+    side * 0.065 * Math.sin(Math.PI * s) * (1 - a * a) + 0.02 * Math.sin(a * 11 + s * 8 + side),
+  );
+}
+
+/** Punkt auf der abgerollten Folienbahn: u längs der Rolle, t von der Rolle weg */
+function foilPoint(u: number, t: number) {
+  const drop = (1 - Math.min(t / 0.45, 1)) ** 2;
+  return new THREE.Vector3(
+    -0.33 + u * (0.66 - 0.3 * t),
+    -0.055 + 0.18 * drop + 0.008 * Math.sin(u * 9 + t * 4) * t,
+    -0.12 + t * 0.38,
+  );
+}
+
 export const G = {
   /** Quader mit abgerundeten Kanten */
   box: memoGeo("box", (w: number, h: number, d: number, r: number = 0.03) => {
@@ -102,6 +223,365 @@ export const G = {
       ts: number = 18,
       arc: number = Math.PI * 2,
     ) => new THREE.TorusGeometry(R, r, rs, ts, arc),
+  ),
+
+  /** Abschnitt (y0 … y1) einer Tube: unten bei −0,3 flach gequetscht, oben bei +0,3 rund */
+  squeeze: memoGeo("squeeze", (r: number, y0: number, y1: number) => {
+    const geometry = new THREE.CylinderGeometry(r, r, y1 - y0, 20, 8, false);
+    geometry.translate(0, (y0 + y1) / 2, 0);
+    const p = geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const [kx, kz] = squeezeFactors(p.getY(i));
+      p.setX(i, p.getX(i) * kx);
+      p.setZ(i, p.getZ(i) * kz);
+    }
+    geometry.computeVertexNormals();
+    return geometry;
+  }),
+
+  /** Eine Wand der aufgerissenen Tüte (side 1 = vorn, -1 = hinten) mit gezacktem
+   *  Rand; inset rückt die Innenfläche nach innen */
+  bag: memoGeo("bag", (side: number, inset: number) => {
+    const geometry = new THREE.PlaneGeometry(1, 1, 14, 16);
+    const p = geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const col = Math.round((p.getX(i) + 0.5) * 14);
+      const x = p.getX(i) * 0.5;
+      const t = p.getY(i) + 0.5;
+      const mid = 1 - (x / 0.25) ** 2;
+      // unregelmäßig aufgerissen, vorn in der Mitte tiefer
+      const tear = [0, 0.016, 0.004, -0.012, 0.01, -0.004, 0.018][(col * (side > 0 ? 1 : 3)) % 7];
+      const top = (side > 0 ? 0.28 - 0.09 * mid : 0.33) + tear;
+      const y = -0.33 + t * (top + 0.33);
+      p.setXYZ(i, x, y, side * (bagDepth(x, y) - inset));
+    }
+    geometry.computeVertexNormals();
+    return geometry;
+  }),
+
+  /** Aufdruck (Rechteck oder Ellipse), der der Vorderseite der Kissentüte folgt */
+  pillowPrint: memoGeo(
+    "pillowPrint",
+    (cx: number, cy: number, w: number, h: number, lift: number, round: boolean = false) => {
+      const geometry = round
+        ? new THREE.RingGeometry(0.001, 0.5, 20, 5)
+        : new THREE.PlaneGeometry(1, 1, 12, 8);
+      const p = geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = cx + p.getX(i) * w;
+        const y = cy + p.getY(i) * h;
+        p.setXYZ(i, x, y, bagDepth(x, y) + lift);
+      }
+      geometry.computeVertexNormals();
+      return geometry;
+    },
+  ),
+
+  /** Längsstreifen auf der Vorderseite einer Tube (passend zu G.squeeze mit r = 0,13);
+   *  er läuft mit der Tube nach unten breiter und flacher aus */
+  squeezePrint: memoGeo("squeezePrint", (cx: number, w: number, y0: number, y1: number) => {
+    const geometry = new THREE.PlaneGeometry(w, y1 - y0, 4, 10);
+    geometry.translate(cx, (y0 + y1) / 2, 0);
+    const p = geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const [kx, kz] = squeezeFactors(p.getY(i));
+      const x = p.getX(i);
+      const u = Math.min(Math.abs(x) / 0.13, 1);
+      p.setXYZ(i, x * kx, p.getY(i), 0.13 * kz * Math.sqrt(1 - u * u) + 0.006);
+    }
+    geometry.computeVertexNormals();
+    return geometry;
+  }),
+
+  /** Kronkorken: gewölbte Oberseite, Rand rundum in 21 Zacken gewellt */
+  crown: memoGeo("crown", () => {
+    const profile = [0.218, -0.045, 0.202, -0.012, 0.195, 0.03, 0.17, 0.055, 0.12, 0.064, 0.001, 0.068];
+    const points: THREE.Vector2[] = [];
+    for (let i = 0; i < profile.length; i += 2) {
+      points.push(new THREE.Vector2(profile[i], profile[i + 1]));
+    }
+    const geometry = new THREE.LatheGeometry(points, 126);
+    const p = geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i);
+      const z = p.getZ(i);
+      const flute = Math.min(Math.max((0.045 - p.getY(i)) / 0.07, 0), 1);
+      const k = 1 + 0.065 * flute * Math.cos(21 * Math.atan2(x, z));
+      p.setX(i, x * k);
+      p.setZ(i, z * k);
+    }
+    geometry.computeVertexNormals();
+    return geometry;
+  }),
+
+  /** Wellenmuster vorn auf der Kaffeekapsel (folgt dem Kegel von r 0,165 auf 0,133) */
+  capsuleWave: memoGeo("capsuleWave", () => {
+    const geometry = new THREE.PlaneGeometry(1, 1, 40, 2);
+    const p = geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const t = p.getX(i) + 0.5;
+      const a = -1.5 + t * 3;
+      const center = -0.095 + 0.13 * Math.sin(Math.PI * Math.min(t * 1.15, 1)) ** 2;
+      const y = center + p.getY(i) * (0.028 + 0.04 * Math.sin(Math.PI * t));
+      const r = 0.165 - ((y + 0.13) / 0.24) * 0.032 + 0.004;
+      p.setXYZ(i, Math.sin(a) * r, y, Math.cos(a) * r);
+    }
+    geometry.computeVertexNormals();
+    return geometry;
+  }),
+
+  /** Aluschale: Boden, geriffelte schräge Wand und umgerollter Rand */
+  tray: memoGeo("tray", () => {
+    // [halbe Breite, halbe Tiefe, Höhe, Riffelung]
+    const rings = [
+      [0.001, 0.001, -0.075, 0],
+      [0.225, 0.14, -0.075, 0],
+      [0.245, 0.158, -0.06, 1],
+      [0.292, 0.2, 0.065, 1],
+      [0.325, 0.232, 0.07, 0.4],
+      [0.332, 0.239, 0.05, 0.4],
+    ];
+    const n = 144;
+    const round = (v: number) => Math.sign(v) * Math.abs(v) ** 0.35;
+    const pos: number[] = [];
+    for (const [w, d, y, ripple] of rings) {
+      for (let i = 0; i <= n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const k = 1 + (i % 2 ? 0.028 : -0.012) * ripple;
+        pos.push(round(Math.cos(a)) * w * k, y, round(Math.sin(a)) * d * k);
+      }
+    }
+    const index: number[] = [];
+    for (let r = 0; r < rings.length - 1; r++) {
+      for (let i = 0; i < n; i++) {
+        const p = r * (n + 1) + i;
+        const q = p + n + 1;
+        index.push(p, q, p + 1, p + 1, q, q + 1);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    return geometry;
+  }),
+
+  /** Abschnitt (x0 … x1, a0 … a1) der Zigarettenkippe */
+  butt: memoGeo("butt", (x0: number, x1: number, a0: number, a1: number, su: number, sv: number, lift: number) => {
+    const geometry = new THREE.PlaneGeometry(1, 1, su, sv);
+    const p = geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = x0 + (p.getX(i) + 0.5) * (x1 - x0);
+      const a = a0 + (p.getY(i) + 0.5) * (a1 - a0);
+      const q = buttPoint(x, a, lift);
+      p.setXYZ(i, q.x, q.y, q.z);
+    }
+    geometry.computeVertexNormals();
+    return geometry;
+  }),
+
+  /** Vorder- (side 1) bzw. Rückseite (-1) der dünnen Tragetüte, knittrig;
+   *  oben in der Mitte durchhängend */
+  bagSheet: memoGeo("bagSheet", (side: number) => {
+    const geometry = new THREE.PlaneGeometry(1, 1, 24, 28);
+    const p = geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) * 2;
+      const t = p.getY(i) + 0.5;
+      const x = u * (0.225 + 0.025 * t);
+      const mouth = Math.max(1 - (x / 0.11) ** 2, 0);
+      const top = 0.12 - 0.06 * mouth;
+      const y = -0.33 + t * (top + 0.33) + (t === 0 ? 0.012 * Math.sin(u * 7) : 0);
+      const full = (1 - u ** 4) * Math.sin(Math.PI * Math.min(0.06 + t * 0.8, 1));
+      const crease = 0.011 * Math.sin(x * 62 + Math.sin(y * 15) * 2) * Math.cos(y * 19 - x * 9);
+      p.setXYZ(i, x, y, side * (0.006 + 0.06 * full) + crease);
+    }
+    geometry.computeVertexNormals();
+    return geometry;
+  }),
+
+  /** Ausschnitt (u0 … u1, v0 … v1) der Titelseite eines Prospekts; die Ecke unten
+   *  links rollt sich auf. lift > 0 liegt vor, < 0 hinter dem Blatt */
+  flyer: memoGeo("flyer", (u0: number, u1: number, v0: number, v1: number, lift: number) => {
+    const su = Math.max(Math.round((u1 - u0) / 0.015), 1);
+    const sv = Math.max(Math.round((v1 - v0) / 0.015), 1);
+    const geometry = new THREE.PlaneGeometry(u1 - u0, v1 - v0, su, sv);
+    geometry.translate((u0 + u1) / 2, (v0 + v1) / 2, 0);
+    const p = geometry.attributes.position;
+    const R = 0.062;
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i);
+      const v = p.getY(i);
+      const s = Math.max((-u - v - 0.27) / Math.SQRT2, 0);
+      const angle = s / R;
+      // in der Ebene zurück zur Knicklinie, dann auf den Rollradius
+      const move = (s - (R - lift) * Math.sin(angle)) / Math.SQRT2;
+      p.setXYZ(i, u + move, v + move, R - (R - lift) * Math.cos(angle));
+    }
+    geometry.computeVertexNormals();
+    return geometry;
+  }),
+
+  /** Vorder- (side 1) bzw. Rückseite (-1) der Höschenwindel */
+  diaper: memoGeo("diaper", (side: number) => {
+    const geometry = new THREE.PlaneGeometry(1, 1, 24, 30);
+    const p = geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i) * 0.6;
+      const x = p.getX(i) * 2 * diaperWidth(y);
+      const top = y > 0.299 && side < 0 ? 0.025 : 0;
+      p.setXYZ(i, x, y + top, side * diaperDepth(x, y));
+    }
+    geometry.computeVertexNormals();
+    return geometry;
+  }),
+
+  /** Aufdruck (Rechteck oder Ellipse) auf der Vorderseite der Windel */
+  diaperPrint: memoGeo(
+    "diaperPrint",
+    (cx: number, cy: number, w: number, h: number, lift: number, round: boolean = false) => {
+      const geometry = round
+        ? new THREE.RingGeometry(0.001, 0.5, 20, 4)
+        : new THREE.PlaneGeometry(1, 1, 24, Math.max(Math.round(h / 0.02), 1));
+      const p = geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const y = cy + p.getY(i) * h;
+        const limit = diaperWidth(y);
+        const x = Math.min(Math.max(cx + p.getX(i) * w, -limit), limit);
+        p.setXYZ(i, x, y, diaperDepth(x, y) + lift);
+      }
+      geometry.computeVertexNormals();
+      return geometry;
+    },
+  ),
+
+  /** Duschgel-Flasche (ohne Deckel) */
+  gel: memoGeo("gel", () => loftRings(GEL_RINGS, 40)),
+
+  /** Rest Duschgel unten in der Flasche */
+  gelRest: memoGeo("gelRest", () =>
+    loftRings([[-0.265, 0.001, 0.001], [-0.264, 0.14, 0.082], [-0.2, 0.152, 0.086], [-0.198, 0.001, 0.001]], 32),
+  ),
+
+  /** Deckel bzw. Verschluss mit demselben Querschnitt */
+  gelCap: memoGeo("gelCap", () =>
+    loftRings([[-0.37, 0.001, 0.001], [-0.369, 0.132, 0.08], [-0.355, 0.142, 0.088], [-0.268, 0.152, 0.092], [-0.267, 0.001, 0.001]], 40),
+  ),
+
+  /** Aufdruck vorn auf der Flasche; die Mitte hebt sich um slope·x (schräge Welle) */
+  gelPrint: memoGeo("gelPrint", (cx: number, cy: number, w: number, h: number, lift: number, slope: number = 0) => {
+    const geometry = new THREE.PlaneGeometry(w, h, 14, Math.max(Math.round(h / 0.03), 1));
+    const p = geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = cx + p.getX(i);
+      const y = cy + p.getY(i) + slope * p.getX(i);
+      p.setXYZ(i, x, y, gelDepth(x, y) + lift);
+    }
+    geometry.computeVertexNormals();
+    return geometry;
+  }),
+
+  /** Zerknüllte Alukugel; shade 0…2 liefert je ein Drittel der Facetten (für Glanz) */
+  foilBall: memoGeo("foilBall", (shade: number) => {
+    const noise = (x: number, y: number, z: number) => {
+      const v = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    const source = new THREE.IcosahedronGeometry(1, 5);
+    const p = source.attributes.position;
+    const pos: number[] = [];
+    for (let face = 0; face < p.count / 3; face++) {
+      if (Math.floor(noise(face, 1, 2) * 3) !== shade) continue;
+      for (let j = 0; j < 3; j++) {
+        const x = p.getX(face * 3 + j);
+        const y = p.getY(face * 3 + j);
+        const z = p.getZ(face * 3 + j);
+        // unregelmäßige Knicke: je Ecke fester Zufallswert plus grobe Beulen
+        const k =
+          0.23 *
+          (0.88 +
+            0.17 * noise(Math.round(x * 1000), Math.round(y * 1000), Math.round(z * 1000)) +
+            0.1 * Math.sin(x * 5 + y * 3) * Math.cos(z * 4 - y * 5));
+        pos.push(x * k, y * k, z * k);
+      }
+    }
+    source.dispose();
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geometry.computeVertexNormals();
+    return geometry;
+  }),
+
+  /** Netz aus schrägen Fäden (Rautenmuster), Vorder- und Rückseite */
+  net: memoGeo("net", () => {
+    const pos: number[] = [];
+    const strand = (points: THREE.Vector3[]) => {
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1];
+        const b = points[i];
+        const n = new THREE.Vector3(a.y - b.y, b.x - a.x, 0).normalize().multiplyScalar(0.0042);
+        for (const v of [a.clone().add(n), a.clone().sub(n), b.clone().add(n), b.clone().add(n), a.clone().sub(n), b.clone().sub(n)]) {
+          pos.push(v.x, v.y, v.z);
+        }
+      }
+    };
+    for (const side of [1, -1]) {
+      for (const dir of [1, -1]) {
+        for (let c = -3.4; c <= 3.4; c += 0.27) {
+          const points: THREE.Vector3[] = [];
+          for (let i = 0; i <= 26; i++) {
+            const s = i / 26;
+            const a = dir * (c + 2.6 * s + side * 0.07);
+            if (Math.abs(a) <= 1) points.push(netPoint(s, a, side));
+          }
+          strand(points);
+        }
+      }
+      for (const a of [-1, 1]) strand(Array.from({ length: 27 }, (_, i) => netPoint(i / 26, a, side)));
+      strand(Array.from({ length: 21 }, (_, i) => netPoint(1, i / 10 - 1, side)));
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geometry.computeVertexNormals();
+    return geometry;
+  }),
+
+  /** Abgerollte Folienbahn bzw. ein Glanzstreifen darauf (u0 … u1) */
+  foilSheet: memoGeo("foilSheet", (u0: number, u1: number, lift: number) => {
+    const geometry = new THREE.PlaneGeometry(1, 1, 6, 16);
+    const p = geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const q = foilPoint(u0 + (p.getX(i) + 0.5) * (u1 - u0), 0.5 - p.getY(i));
+      p.setXYZ(i, q.x, q.y + lift, q.z);
+    }
+    geometry.computeVertexNormals();
+    return geometry;
+  }),
+
+  /** Ketchupflasche (ohne Deckel) */
+  ketchup: memoGeo("ketchup", () => loftRings(KETCHUP_RINGS, 40)),
+
+  /** Ketchuprest unten in der Flasche */
+  ketchupRest: memoGeo("ketchupRest", () =>
+    loftRings([[-0.245, 0.001, 0.001], [-0.244, 0.108, 0.073], [-0.19, 0.14, 0.09], [-0.13, 0.132, 0.086], [-0.128, 0.001, 0.001]], 32),
+  ),
+
+  /** Aufdruck (Rechteck oder Ellipse) vorn auf der Ketchupflasche */
+  ketchupPrint: memoGeo(
+    "ketchupPrint",
+    (cx: number, cy: number, w: number, h: number, lift: number, round: boolean = false) => {
+      const geometry = round
+        ? new THREE.RingGeometry(0.001, 0.5, 24, 5)
+        : new THREE.PlaneGeometry(1, 1, 14, 8);
+      const p = geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = cx + p.getX(i) * w;
+        const y = cy + p.getY(i) * h;
+        p.setXYZ(i, x, y, gelDepth(x, y, KETCHUP_RINGS) + lift);
+      }
+      geometry.computeVertexNormals();
+      return geometry;
+    },
   ),
 
   cone: memoGeo(
@@ -329,26 +809,3 @@ export const STRIP_POINTS = (() => {
   }
   return pts;
 })();
-
-export const MIRROR_SHARDS: { pts: number[]; pos: V3; rot: V3 }[] = [
-  {
-    pts: [-0.28, -0.12, -0.02, -0.2, 0.02, 0.1, -0.24, 0.2],
-    pos: [-0.12, 0, 0],
-    rot: [0.05, 0.1, 0.08],
-  },
-  {
-    pts: [0.04, -0.18, 0.3, -0.14, 0.24, 0.1, 0.06, 0.12],
-    pos: [0.1, -0.02, 0.03],
-    rot: [-0.08, -0.12, -0.1],
-  },
-  {
-    pts: [-0.06, 0.14, 0.2, 0.14, 0.12, 0.3, -0.12, 0.28],
-    pos: [0, 0.05, 0.05],
-    rot: [0.12, 0.05, 0.15],
-  },
-  {
-    pts: [0.1, -0.26, 0.26, -0.22, 0.18, -0.12],
-    pos: [0.1, -0.06, 0.02],
-    rot: [0.1, 0.2, -0.3],
-  },
-];

@@ -2,114 +2,46 @@
 // Modelle: Gelber Sack
 
 import { G, Part } from "./shared";
-import { type V3 } from "./shared";
 
 export function renderGelberSackModel(key: string, name: string) {
   switch (key) {
     case "foil":
-      // Alufolie: die bekannte Schachtel (blau, weißes Etikett) mit der silbernen Rolle oben und einem
-      // herausgezogenen, zerknitterten Folienstück mit Zackenkante – so erkennt man Folie sofort
-      // (ein Knäuel aus Facetten las sich als Stein oder Papier)
+      // Zerknüllte Alukugel: drei Helligkeiten der Facetten ergeben den Metallglanz
       return (
-        <group rotation={[0.8, -0.3, 0.05]}>
-          {/* Schachtel: x ±0,28, y 0 … 0,14, z ±0,08 */}
-          <Part geo={G.box(0.56, 0.14, 0.16, 0.015)} pos={[0, 0.07, -0.14]} color="#1D6FB8" roughness={0.6} />
-          {/* weißes Etikett mit Streifen vorn (Vorderseite z = −0,06) */}
-          <Part geo={G.box(0.3, 0.07, 0.004, 0.001)} pos={[0, 0.07, -0.062]} basic color="#F8FAFC" />
-          <Part geo={G.box(0.3, 0.015, 0.005, 0.001)} pos={[0, 0.095, -0.06]} basic color="#E11D48" />
-          {/* silberne Folienrolle liegt oben auf der Schachtel */}
-          <Part geo={G.cyl(0.055, 0.055, 0.54, 20)} rot={[0, 0, Math.PI / 2]} pos={[0, 0.17, -0.1]} color="#E3E8EF" roughness={0.25} metalness={0.25} />
-          <Part geo={G.cyl(0.058, 0.058, 0.01, 20)} rot={[0, 0, Math.PI / 2]} pos={[0.272, 0.17, -0.1]} color="#B4BECC" roughness={0.3} />
-          {/* Glanzstreifen auf der Rolle */}
-          <Part geo={G.box(0.5, 0.008, 0.012, 0.002)} pos={[0, 0.222, -0.1]} basic noDepthWrite color="#FFFFFF" opacity={0.9} />
-          {/* herausgezogenes Stück, leicht welliges Blatt nach vorn */}
-          <group position={[0, 0.0, 0.02]}>
-            <Part geo={G.wave(0.52, 0.34, 0.03, 8, 4)} rot={[-Math.PI / 2 + 0.12, 0, 0]} pos={[0, 0.07, 0.0]} double flat color="#B9C3D1" roughness={0.3} metalness={0.2} />
-            {/* helle und dunkle Knitterstreifen */}
-            {(
-              [
-                [-0.18, 0.5, "#FFFFFF", 0.8],
-                [0.0, -0.4, "#8E99AA", 0.5],
-                [0.17, 0.3, "#FFFFFF", 0.8],
-                [-0.06, 0.9, "#8E99AA", 0.5],
-              ] as [number, number, string, number][]
-            ).map(([x, r, col, op], i) => (
-              <Part
-                key={i}
-                geo={G.box(0.2, 0.004, 0.018, 0.001)}
-                pos={[x, 0.09, 0.02 + (i % 2) * 0.1]}
-                rot={[0.1, r, 0]}
-                basic
-                noDepthWrite
-                color={col}
-                opacity={op}
-              />
-            ))}
-            {/* Zackenkante vorn (Schneideleiste) */}
-            {Array.from({ length: 13 }, (_, k) => (
-              <Part
-                key={`z${k}`}
-                geo={G.box(0.016, 0.006, 0.03, 0.001)}
-                pos={[-0.24 + k * 0.04, 0.062, 0.2]}
-                rot={[0.1, 0, k % 2 ? 0.3 : -0.3]}
-                color="#C9D1DC"
-                roughness={0.3}
-              />
-            ))}
-          </group>
+        <group rotation={[0.2, 0.4, 0.1]} scale={1.1}>
+          <Part geo={G.foilBall(0)} color="#FFFFFF" emissive="#8C939C" />
+          <Part geo={G.foilBall(1)} color="#CBD5E3" emissive="#303743" />
+          <Part geo={G.foilBall(2)} color="#8793A3" />
         </group>
       );
 
     case "alutray":
-      // Glanzstreifen auf Wand und Rand: Alu glänzt (Lambert kennt keinen Glanz)
+      // Benutzte Einweg-Aluschale: geriffelte Wände, Rollrand, innen Essensreste
       return (
-        <group rotation={[0.35, 0.3, 0.05]}>
+        <group rotation={[0.75, 0.42, 0.04]} scale={1.05}>
+          <Part geo={G.tray()} double color="#D3D9E0" roughness={0.25} metalness={0.6} />
+          {/* Soßenreste, flach auf dem Boden */}
           {(
             [
-              [-0.08, 0.0, 0.214],
-              [0.1, 0.02, 0.222],
-            ] as V3[]
-          ).map((p, i) => (
-            <Part
-              key={`shine${i}`}
-              geo={G.box(0.03, 0.1, 0.004, 0.001)}
-              pos={p}
-              rot={[0.44, 0, 0]}
-              basic
-              noDepthWrite
-              color="#FFFFFF"
-              opacity={0.7}
-            />
+              [-0.07, 0.02, 0.11, 0.075, 0.4, "#B4451F"],
+              [0.02, -0.025, 0.08, 0.055, -0.5, "#C2571F"],
+              [0.14, 0.06, 0.04, 0.028, 0.2, "#B4451F"],
+            ] as [number, number, number, number, number, string][]
+          ).map(([x, z, w, d, r, col]) => (
+            <Part key={x} geo={G.ball(1, 9, 6)} pos={[x, -0.072, z]} rot={[0, r, 0]} scale={[w * 1.2, 0.012, d * 1.2]} color={col} />
           ))}
-          {/* Rippen im Boden */}
-          {[-0.06, 0.06].map((z) => (
-            <Part key={`rib${z}`} geo={G.box(0.28, 0.008, 0.02, 0.003)} pos={[0, -0.046, z]} color="#B8C2CF" roughness={0.4} />
+          {/* ein paar Nudeln und Erbsen, in der Soße klebend */}
+          <Part geo={G.tube(0.009, [-0.13, -0.058, 0.0, -0.08, -0.055, 0.05, -0.04, -0.058, 0.0, 0.0, -0.058, 0.04])} color="#F2CF6B" />
+          <Part geo={G.tube(0.009, [-0.09, -0.056, -0.04, -0.03, -0.052, -0.02, 0.02, -0.056, -0.05, 0.08, -0.058, -0.01])} color="#EBC35A" />
+          {(
+            [
+              [-0.05, 0.03],
+              [0.045, -0.02],
+              [-0.1, -0.025],
+            ] as [number, number][]
+          ).map(([x, z]) => (
+            <Part key={x} geo={G.ball(0.022, 8, 6)} pos={[x, -0.052, z]} color="#4D9A2A" />
           ))}
-          <Part
-            geo={G.cyl(0.34, 0.26, 0.12, 4, true)}
-            rot={[0, Math.PI / 4, 0]}
-            double
-            color="#C9D1DC"
-            roughness={0.35}
-            metalness={0.5}
-          />
-          <Part
-            geo={G.cyl(0.26, 0.26, 0.01, 4)}
-            pos={[0, -0.055, 0]}
-            rot={[0, Math.PI / 4, 0]}
-            color="#9AA5B4"
-            roughness={0.4}
-            metalness={0.5}
-          />
-          <Part
-            geo={G.cyl(0.355, 0.345, 0.016, 4, true)}
-            pos={[0, 0.058, 0]}
-            rot={[0, Math.PI / 4, 0]}
-            double
-            color="#DDE3EA"
-            roughness={0.3}
-            metalness={0.5}
-          />
         </group>
       );
 
@@ -216,11 +148,10 @@ export function renderGelberSackModel(key: string, name: string) {
       );
 
     case "bottle": {
-      const shampoo = name.includes("shampoo");
-      const body = shampoo ? "#2563EB" : "#22C55E";
-      const accent = shampoo ? "#F8FAFC" : "#FDE047";
-
-      if (!shampoo) {
+      // Spülmittel
+      const body = "#22C55E";
+      const accent = "#FDE047";
+      if (!name.includes("shampoo")) {
         // Spülmittel: schlanke, hohe Flasche (Radius 0,155 statt 0,225) mit
         // Push-Pull-Verschluss oben mittig – so nicht wie die Shampooflasche
         return (
@@ -261,52 +192,23 @@ export function renderGelberSackModel(key: string, name: string) {
         );
       }
 
+      // Shampoo/Duschgel: blaue durchscheinende Flasche, steht auf dem schwarzen
+      // Klappdeckel, fast leer; Etikett ohne Markennamen
       return (
-        <group rotation={[0.08, -0.25, 0.08]}>
-          <Part
-            geo={G.lathe(
-              24,
-              [
-                0, -0.34, 0.17, -0.34, 0.215, -0.3, 0.225, -0.2, 0.225, 0.1,
-                0.19, 0.2, 0.09, 0.26, 0.08, 0.3,
-              ],
-            )}
-            color={body}
-            roughness={0.4}
-          />
-          <Part
-            geo={G.cyl(0.228, 0.228, 0.22, 24, true)}
-            pos={[0, -0.07, 0]}
-            double
-            color={accent}
-            roughness={0.6}
-          />
-          <Part
-            geo={G.circle(0.065, 18)}
-            pos={[0, -0.07, 0.229]}
-            basic
-            color={body}
-          />
-          <Part
-            geo={G.torus(0.082, 0.015, 6, 16)}
-            pos={[0, 0.3, 0]}
-            rot={[Math.PI / 2, 0, 0]}
-            color="#F8FAFC"
-            roughness={0.5}
-          />
-          <Part
-            geo={G.cyl(0.09, 0.095, 0.12, 16)}
-            pos={[0, 0.37, 0]}
-            color={shampoo ? "#F8FAFC" : "#0F172A"}
-            roughness={0.45}
-          />
-          <Part
-            geo={G.cyl(0.03, 0.035, 0.07, 10)}
-            pos={[0.06, 0.45, 0]}
-            rot={[0, 0, -0.9]}
-            color={shampoo ? "#E2E8F0" : "#1E293B"}
-            roughness={0.45}
-          />
+        <group rotation={[0.08, -0.3, 0.1]} scale={1.05}>
+          <Part geo={G.gelRest()} color="#075985" />
+          <Part geo={G.gel()} color="#38BDF8" emissive="#05364F" opacity={0.68} />
+          <Part geo={G.gelCap()} color="#1F2937" />
+          <Part geo={G.gelPrint(0, -0.02, 0.25, 0.37, 0.004)} basic color="#0B1220" />
+          {/* Wasserwelle */}
+          <Part geo={G.gelPrint(0, 0.025, 0.25, 0.07, 0.007, 0.35)} basic color="#0EA5E9" />
+          <Part geo={G.gelPrint(0, -0.012, 0.25, 0.018, 0.009, 0.35)} basic color="#BAE6FD" />
+          {/* Schriftzüge als Balken */}
+          <Part geo={G.gelPrint(-0.01, 0.135, 0.18, 0.038, 0.007)} basic color="#FFFFFF" />
+          <Part geo={G.gelPrint(0.02, 0.09, 0.13, 0.034, 0.007)} basic color="#FFFFFF" />
+          <Part geo={G.gelPrint(-0.02, -0.1, 0.13, 0.028, 0.007)} basic color="#F8FAFC" />
+          <Part geo={G.gelPrint(0, -0.17, 0.23, 0.032, 0.007)} basic color="#65A30D" />
+          <Part geo={G.gelPrint(0.04, 0.23, 0.12, 0.045, 0.006)} basic color="#CBD5E1" />
         </group>
       );
     }
@@ -392,35 +294,23 @@ export function renderGelberSackModel(key: string, name: string) {
     }
 
     case "bag":
-      // Hemdchen-Tragetasche: deckend weiß (vorher halb durchsichtig wie
-      // Folie), zwei flache Henkel aus demselben Material, Seitenfalten,
-      // roter Logo-Kreis vorn, Knitterfalte
+      // Dünne türkise Tragetüte: leicht durchscheinend, knittrig, zwei Henkel
       return (
-        <group rotation={[0.15, -0.2, -0.08]}>
-          <Part geo={G.box(0.44, 0.42, 0.07, 0.03)} pos={[0, -0.03, 0]} color="#F4F7FB" roughness={0.35} />
-          {[-0.11, 0.11].map((x) => (
-            <Part
-              key={x}
-              geo={G.torus(0.075, 0.03, 6, 14, Math.PI)}
-              pos={[x, 0.15, 0]}
-              scale={[1, 1, 0.45]}
-              color="#F4F7FB"
-              roughness={0.35}
-            />
+        <group rotation={[0.1, -0.28, 0.07]} scale={1.15}>
+          {[-1, 1].map((side) => (
+            <Part key={side} geo={G.bagSheet(side)} double color="#6FE0EE" emissive="#0F5560" opacity={0.72} />
           ))}
-          {/* Seitenfalten und Bodenfalz */}
-          {[-0.17, 0.17].map((x) => (
-            <Part key={`f${x}`} geo={G.box(0.008, 0.36, 0.002, 0.0005)} pos={[x, -0.03, 0.037]} basic color="#CBD5E1" />
+          {[-1, 1].map((side) => (
+            <group key={`h${side}`} scale={[side, 1, 1]}>
+              <Part
+                geo={G.poly(0.006, 0, [-0.25, 0.1, -0.238, 0.23, -0.205, 0.32, -0.17, 0.345, -0.135, 0.32, -0.112, 0.23, -0.095, 0.085, -0.14, 0.095, -0.148, 0.2, -0.17, 0.285, -0.19, 0.27, -0.2, 0.19, -0.197, 0.1])}
+                pos={[-0.1725, 0.215, 0]}
+                double
+                color="#6FE0EE" emissive="#0F5560"
+                opacity={0.85}
+              />
+            </group>
           ))}
-          <Part geo={G.box(0.38, 0.008, 0.002, 0.0005)} pos={[0, -0.2, 0.037]} basic color="#CBD5E1" />
-          <Part geo={G.ring(0.04, 0.075, 20)} pos={[0, -0.03, 0.037]} basic color="#DC2626" />
-          <Part
-            geo={G.box(0.006, 0.22, 0.002, 0.0005)}
-            pos={[-0.11, -0.02, 0.037]}
-            rot={[0, 0, 0.15]}
-            basic
-            color="#DCE3EC"
-          />
         </group>
       );
 
@@ -493,271 +383,117 @@ export function renderGelberSackModel(key: string, name: string) {
       );
 
     case "lid":
-      // Schraubdeckel aus Metall: Riffelrand rundum und Glanz oben – sonst
-      // wirkt die Scheibe wie eine Münze
+      // Glatter Metalldeckel wie vom Marmeladenglas: flache Oberseite, Randstufe
+      // und kurze Seitenwand mit Rollrand
       return (
-        <group rotation={[0.55, 0.3, 0.1]}>
-          {Array.from({ length: 24 }, (_, i) => {
-            const a = (i / 24) * Math.PI * 2;
-            return (
-              <Part
-                key={`k${i}`}
-                geo={G.box(0.02, 0.05, 0.02, 0.004)}
-                pos={[Math.cos(a) * 0.304, 0.005, Math.sin(a) * 0.304]}
-                rot={[0, -a, 0]}
-                color="#B88A25"
-                roughness={0.4}
-                metalness={0.5}
-              />
-            );
-          })}
+        <group rotation={[0.62, 0.2, 0.08]} scale={1.1}>
           <Part
-            geo={G.box(0.12, 0.004, 0.03, 0.001)}
-            pos={[-0.06, 0.052, 0.08]}
-            rot={[0, 0.5, 0]}
-            basic
-            noDepthWrite
-            color="#FFF6D6"
-            opacity={0.75}
-          />
-          <Part
-            geo={G.lathe(
-              28,
-              [
-                0, -0.035, 0.27, -0.035, 0.3, -0.02, 0.305, 0.03, 0.28, 0.04,
-                0.23, 0.035, 0, 0.035,
-              ],
-            )}
-            color="#C99A2E"
+            geo={G.lathe(48, [0.28, -0.055, 0.298, -0.046, 0.286, -0.032, 0.29, 0.012, 0.284, 0.034, 0.268, 0.046, 0.252, 0.044, 0.242, 0.028, 0.228, 0.027, 0.216, 0.042, 0.001, 0.042])}
+            double
+            color="#CDBB4E"
             roughness={0.35}
             metalness={0.5}
           />
-          <Part
-            geo={G.torus(0.15, 0.012, 6, 24)}
-            pos={[0, 0.038, 0]}
-            rot={[Math.PI / 2, 0, 0]}
-            color="#A87B1F"
-            roughness={0.4}
-            metalness={0.5}
-          />
-          <Part
-            geo={G.cyl(0.055, 0.06, 0.02, 16)}
-            pos={[0, 0.042, 0]}
-            color="#B88A25"
-            roughness={0.4}
-            metalness={0.5}
-          />
+          <Part geo={G.torus(0.268, 0.006, 6, 48)} pos={[0, 0.045, 0]} rot={[Math.PI / 2, 0, 0]} color="#EADF93" metalness={0.5} />
+          <Part geo={G.torus(0.292, 0.006, 6, 48)} pos={[0, -0.045, 0]} rot={[Math.PI / 2, 0, 0]} color="#EADF93" metalness={0.5} />
         </group>
       );
 
     case "chips":
-      // Offene Chipstüte: rotes Kissen, unten Siegelnaht mit Zacken, oben
-      // offen – drei gelbe Chips schauen heraus; vorn ein Chip-Bild
+      // Aufgerissene, leere Chipstüte: oben offen mit gezacktem Rand, innen silbern
       return (
-        <group rotation={[0.18, -0.2, 0.08]}>
-          {/* Kissen als abgerundete Box: x ±0,23, y ±0,31, vorn z = 0,07 */}
-          <Part
-            geo={G.box(0.46, 0.62, 0.14, 0.06)}
-            color="#DC2626"
-            roughness={0.35}
-            metalness={0.3}
-          />
-          {/* Siegelnaht unten mit Zacken */}
-          <Part
-            geo={G.box(0.4, 0.05, 0.05, 0.01)}
-            pos={[0, -0.33, 0]}
-            color="#B91C1C"
-            roughness={0.4}
-            metalness={0.3}
-          />
-          {[-0.18, -0.11, -0.04, 0.04, 0.11, 0.18].map((x) => (
-            <Part
-              key={x}
-              geo={G.box(0.012, 0.05, 0.056, 0.004)}
-              pos={[x, -0.355, 0]}
-              color="#991B1B"
-              roughness={0.4}
-            />
+        <group rotation={[0.3, -0.18, 0.09]} scale={1.1}>
+          {[1, -1].map((side) => (
+            <group key={side}>
+              <Part geo={G.bag(side, 0)} double color="#EF3B3B" roughness={0.35} />
+              <Part geo={G.bag(side, 0.006)} double color={side > 0 ? "#A8B4C4" : "#E2E8F0"} roughness={0.25} />
+            </group>
           ))}
-          {/* offener Rand oben (Kissen endet bei y = 0,31) */}
-          <Part
-            geo={G.box(0.4, 0.03, 0.06, 0.01)}
-            pos={[0, 0.3, 0]}
-            color="#B91C1C"
-            roughness={0.4}
-            metalness={0.3}
-          />
-          {/* Chips stecken im Rand und ragen heraus */}
+          <Part geo={G.box(0.5, 0.045, 0.022, 0.006)} pos={[0, -0.345, 0]} color="#B91C1C" roughness={0.4} />
+          {/* Namensschild */}
+          <Part geo={G.pillowPrint(0, 0.07, 0.4, 0.17, 0.006, true)} basic color="#FFF7ED" />
+          <Part geo={G.pillowPrint(0, 0.07, 0.32, 0.11, 0.01, true)} basic color="#1D4ED8" />
+          <Part geo={G.pillowPrint(0, 0.07, 0.22, 0.025, 0.014)} basic color="#FFFFFF" />
+          {/* abgebildete Chips */}
           {(
             [
-              [-0.1, 0.35, 0.25],
-              [0.02, 0.37, -0.15],
-              [0.12, 0.34, 0.4],
-            ] as V3[]
-          ).map(([x, y, rz], i) => (
-            <Part
-              key={`chip${i}`}
-              geo={G.ball(0.08, 10, 6)}
-              pos={[x, y, 0]}
-              rot={[0.3, 0, rz]}
-              scale={[1.15, 0.9, 0.24]}
-              color="#F8CC4A"
-              roughness={0.7}
-            />
+              [-0.08, -0.14, 0.2, 0.15, 0.006],
+              [0.09, -0.16, 0.19, 0.16, 0.01],
+              [0.0, -0.21, 0.19, 0.13, 0.014],
+            ] as [number, number, number, number, number][]
+          ).map(([x, y, w, h, lift]) => (
+            <group key={x}>
+              <Part geo={G.pillowPrint(x, y, w, h, lift, true)} basic color="#D97706" />
+              <Part geo={G.pillowPrint(x, y, w * 0.82, h * 0.8, lift + 0.002, true)} basic color="#FCD34D" />
+            </group>
           ))}
-          {/* weißes Band quer über die Tüte (Vorderseite z = 0,07) */}
-          <Part geo={G.box(0.46, 0.06, 0.004, 0.001)} pos={[0, -0.2, 0.071]} basic color="#FFF7ED" />
-          {/* Knitterkanten: helle Streifen links (die Tüte glänzt) */}
-          <Part geo={G.box(0.02, 0.4, 0.004, 0.001)} pos={[-0.17, 0.05, 0.072]} basic noDepthWrite color="#FFFFFF" opacity={0.45} />
-          <Part geo={G.box(0.012, 0.28, 0.004, 0.001)} pos={[0.17, 0.0, 0.072]} basic noDepthWrite color="#FFFFFF" opacity={0.3} />
-          {/* Chip-Bild vorn */}
-          <Part geo={G.circle(0.12, 24)} pos={[0, 0.0, 0.072]} basic color="#FACC15" />
-          <Part geo={G.circle(0.07, 20)} pos={[0, 0.0, 0.074]} basic color="#F97316" />
         </group>
       );
 
     case "styro":
-      // Styropor-Verpackung: dicker weißer Schaumblock mit zwei Mulden (hier lag ein Gerät),
-      // gerillte Ränder und ein paar Verpackungs-Chips daneben
+      // Aufgeklappte Styropor-Essensbox: ein zusammenhängendes Teil, keine losen Krümel
       return (
-        <group rotation={[0.8, 0.35, -0.08]}>
-          <Part geo={G.box(0.58, 0.2, 0.42, 0.05)} color="#D3D9E2" roughness={1} />
-          {/* Oberfläche aus Schaumkügelchen: oben und vorn ein dichtes Raster kleiner Halbkugeln */}
-          {Array.from({ length: 40 }, (_, k) => {
-            const col = k % 8;
-            const row = Math.floor(k / 8);
-            return (
-              <Part
-                key={`top${k}`}
-                geo={G.ball(0.04, 8, 6)}
-                pos={[-0.245 + col * 0.07 + (row % 2) * 0.03, 0.1, -0.15 + row * 0.075]}
-                color="#FFFFFF"
-                roughness={1}
-              />
-            );
-          })}
-          {Array.from({ length: 24 }, (_, k) => {
-            const col = k % 8;
-            const row = Math.floor(k / 8);
-            return (
-              <Part
-                key={`front${k}`}
-                geo={G.ball(0.04, 8, 6)}
-                pos={[-0.245 + col * 0.07 + (row % 2) * 0.03, -0.06 + row * 0.07, 0.21]}
-                color="#FFFFFF"
-                roughness={1}
-              />
-            );
-          })}
-          {(
-            [
-              [0.22, -0.09, 0.34],
-              [-0.2, -0.09, 0.32],
-              [0.04, -0.09, 0.38],
-            ] as V3[]
-          ).map((p, i) => (
-            <Part
-              key={`chip${i}`}
-              geo={G.torus(0.05, 0.022, 5, 8, Math.PI * 1.2)}
-              pos={p}
-              rot={[0.4, 0.6 * i, 0.5]}
-              color="#FFFFFF"
-              roughness={1}
-            />
+        <group rotation={[0.5, 0.42, 0]} scale={1.1}>
+          <Part geo={G.box(0.5, 0.04, 0.36, 0.015)} pos={[0, -0.12, 0]} color="#CBD5E1" roughness={1} />
+          {[0.165, -0.165].map((z) => (
+            <Part key={`z${z}`} geo={G.box(0.5, 0.14, 0.035, 0.015)} pos={[0, -0.06, z]} color="#FFFFFF" roughness={1} />
           ))}
+          {[0.235, -0.235].map((x) => (
+            <Part key={`x${x}`} geo={G.box(0.035, 0.14, 0.36, 0.015)} pos={[x, -0.06, 0]} color="#F1F5F9" roughness={1} />
+          ))}
+          {/* Deckel, hinten angeschlagen und offen */}
+          <group position={[0, 0.01, -0.18]} rotation={[-1.85, 0, 0]}>
+            <Part geo={G.box(0.5, 0.035, 0.36, 0.015)} pos={[0, 0.06, 0.18]} color="#F1F5F9" roughness={1} />
+            {[0.235, -0.235].map((x) => (
+              <Part key={x} geo={G.box(0.035, 0.07, 0.36, 0.015)} pos={[x, 0.03, 0.18]} color="#FFFFFF" roughness={1} />
+            ))}
+            <Part geo={G.box(0.5, 0.07, 0.035, 0.015)} pos={[0, 0.03, 0.345]} color="#FFFFFF" roughness={1} />
+          </group>
         </group>
       );
 
     case "tube":
+      // Lange Zahnpastatube: rot mit den typischen Längsstreifen, unten flach verschweißt, oben Schraubdeckel
       return (
-        <group rotation={[0.15, 0.2, 0.9]}>
-          <group scale={[1, 1, 0.42]}>
-            <Part
-              geo={G.lathe(
-                20,
-                [
-                  0, -0.38, 0.16, -0.38, 0.17, -0.2, 0.17, 0.12, 0.13, 0.25,
-                  0.075, 0.31, 0.07, 0.34, 0, 0.34,
-                ],
-              )}
-              color="#F1F5F9"
-              roughness={0.35}
-            />
-            <Part
-              geo={G.cyl(0.173, 0.173, 0.1, 20, true)}
-              pos={[0, -0.02, 0]}
-              double
-              color="#DC2626"
-              roughness={0.4}
-            />
+        <group rotation={[0.15, -0.2, -1.05]}>
+          <group scale={[0.9, 1.35, 0.9]}>
+            <Part geo={G.squeeze(0.13, -0.3, 0.24)} color="#DC2626" roughness={0.35} />
+            {(
+              [
+                [-0.052, "#FFFFFF"],
+                [-0.026, "#1D4ED8"],
+                [0, "#FFFFFF"],
+                [0.026, "#1D4ED8"],
+                [0.052, "#FFFFFF"],
+              ] as [number, string][]
+            ).map(([x, col]) => (
+              <Part key={x} geo={G.squeezePrint(x, 0.026, -0.25, 0.17)} basic color={col} />
+            ))}
+            <Part geo={G.box(0.41, 0.045, 0.028, 0.006)} pos={[0, -0.315, 0]} color="#CBD5E1" roughness={0.4} />
+            <Part geo={G.cyl(0.065, 0.13, 0.06, 20)} pos={[0, 0.268, 0]} color="#F8FAFC" roughness={0.35} />
+            <Part geo={G.cyl(0.08, 0.085, 0.08, 14)} pos={[0, 0.335, 0]} color="#E2E8F0" roughness={0.35} />
           </group>
-          <Part
-            geo={G.box(0.4, 0.13, 0.05, 0.012)}
-            pos={[0, -0.42, 0]}
-            color="#CBD5E1"
-            roughness={0.4}
-          />
-          {[-0.15, -0.09, -0.03, 0.03, 0.09, 0.15].map((x) => (
-            <Part
-              key={x}
-              geo={G.box(0.014, 0.1, 0.055, 0.004)}
-              pos={[x, -0.42, 0]}
-              color="#CBD5E1"
-              roughness={0.4}
-            />
-          ))}
-          <Part
-            geo={G.cyl(0.08, 0.085, 0.12, 16)}
-            pos={[0, 0.4, 0]}
-            color="#DC2626"
-            roughness={0.35}
-          />
-          {/* Zahnpasta-Streifen kommt aus der Öffnung */}
-          <Part geo={G.ball(0.045, 8, 6)} pos={[0.0, 0.5, 0]} scale={[1, 1.4, 1]} color="#FFFFFF" roughness={0.5} />
         </group>
       );
 
-    case "butter":
-      // Aufgeklapptes Butterpapier (Goldfolie, Ränder hochgebogen) mit einem Butterrest –
-      // kräftig gelb, ein Papierflügel schlägt sich über die Ecke, vorn das blau-weiße Etikett
+    case "ketchup":
+      // Leere Ketchup-Quetschflasche: steht auf dem weißen Klappdeckel, unten
+      // ein Rest; Etikett mit Tomate, ohne Markennamen
       return (
-        <group rotation={[0.75, 0.25, -0.1]}>
-          <Part geo={G.box(0.58, 0.012, 0.42, 0.004)} color="#E6BF4C" roughness={0.35} />
-          {[-1, 1].map((sg) => (
-            <Part
-              key={sg}
-              geo={G.box(0.58, 0.012, 0.1, 0.004)}
-              pos={[0, 0.03, sg * 0.23]}
-              rot={[sg * -0.7, 0, 0]}
-              color="#D4A93A"
-              roughness={0.35}
-            />
-          ))}
-          {/* Etikett: blaues Feld mit zwei weißen Streifen */}
-          <Part geo={G.box(0.24, 0.004, 0.16, 0.001)} pos={[-0.16, 0.008, 0.07]} color="#1D4ED8" roughness={0.5} />
-          <Part geo={G.box(0.24, 0.005, 0.03, 0.001)} pos={[-0.16, 0.009, 0.1]} color="#F8FAFC" roughness={0.5} />
-          <Part geo={G.box(0.24, 0.005, 0.03, 0.001)} pos={[-0.16, 0.009, 0.03]} color="#F8FAFC" roughness={0.5} />
-          {/* Butterrest: zwei Lagen, oben hell, unten dunkler, eine abgeschnittene Kante */}
-          <Part geo={G.box(0.22, 0.05, 0.16, 0.015)} pos={[0.12, 0.03, -0.04]} rot={[0, 0.2, 0]} color="#F5C93A" roughness={0.6} />
-          <Part geo={G.box(0.21, 0.05, 0.15, 0.015)} pos={[0.12, 0.078, -0.04]} rot={[0, 0.2, 0]} color="#FFE27A" roughness={0.6} />
-          {/* Papierflügel, der sich über die linke Butterecke legt */}
-          <Part
-            geo={G.box(0.16, 0.008, 0.15, 0.003)}
-            pos={[0.02, 0.1, -0.06]}
-            rot={[0, 0.2, 0.35]}
-            color="#E6BF4C"
-            roughness={0.35}
-          />
-          {/* Glanz auf der Folie */}
-          <Part
-            geo={G.box(0.3, 0.004, 0.025, 0.001)}
-            pos={[-0.08, 0.012, -0.14]}
-            rot={[0, 0.3, 0]}
-            basic
-            noDepthWrite
-            color="#FFFFFF"
-            opacity={0.8}
-          />
+        <group rotation={[0.1, -0.1, 0.12]} scale={1.15}>
+          <Part geo={G.ketchupRest()} color="#8F1010" />
+          <Part geo={G.ketchup()} color="#E3261B" emissive="#4A0704" opacity={0.86} />
+          {/* breiter weißer Deckel unten */}
+          <Part geo={G.cyl(0.118, 0.106, 0.095, 28)} pos={[0, -0.295, 0]} scale={[1, 1, 0.72]} color="#F8FAFC" emissive="#3A3A38" />
+          {/* Etikett mit Tomate */}
+          <Part geo={G.ketchupPrint(0, 0.07, 0.22, 0.25, 0.004, true)} basic color="#FFF7E6" />
+          <Part geo={G.ketchupPrint(0, 0.06, 0.125, 0.12, 0.007, true)} basic color="#DC2626" />
+          <Part geo={G.ketchupPrint(0, 0.122, 0.075, 0.022, 0.01, true)} basic color="#15803D" />
+          <Part geo={G.ketchupPrint(0, 0.128, 0.022, 0.05, 0.012, true)} basic color="#15803D" />
+          <Part geo={G.ketchupPrint(-0.028, 0.08, 0.022, 0.03, 0.01, true)} basic color="#FCA5A5" />
+          <Part geo={G.ketchupPrint(0, -0.025, 0.12, 0.028, 0.008)} basic color="#7F1D1D" />
+          {/* Ketchupspritzer über dem Deckel */}
+          <Part geo={G.ketchupPrint(0.055, -0.18, 0.04, 0.05, 0.004, true)} basic color="#8F1010" />
         </group>
       );
 

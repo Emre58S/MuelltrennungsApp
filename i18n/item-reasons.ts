@@ -43,7 +43,7 @@ export const ITEM_REASONS: Record<string, { de: string; en: string }> = {
   Getränkekarton: { de: "Karton mit Plastik, Alu", en: "Carton with plastic, foil" },
   Plastiktüte: { de: "Plastikverpackung", en: "Plastic packaging" },
   Alufolie: { de: "Metall, wird recycelt", en: "Metal, gets recycled" },
-  Butterverpackung: { de: "Folienverpackung", en: "Foil packaging" },
+  Ketchupflasche: { de: "Plastikverpackung", en: "Plastic packaging" },
   Spülmittelflasche: { de: "Plastikverpackung", en: "Plastic packaging" },
   Chipstüte: { de: "Folienverpackung", en: "Foil packaging" },
   "Styropor-Verpackung": { de: "Kunststoffverpackung", en: "Plastic packaging" },
