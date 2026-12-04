@@ -457,48 +457,13 @@ export function renderExtraModel(key: string, name = ""): ReactElement | null {
       );
 
     case "bakingpaper":
-      // Benutztes Backpapier: flaches, leicht gewelltes Blatt mit Beschichtungs-
-      // Glanz, braun gebackenen Rändern, Keks-Abdrücken und eingerolltem Ende (kein Knäuel – das
-      // wäre das Küchentuch aus dem Bio)
+      // Benutztes Backpapier (Vorlage: Foto): flaches, überall zerknittertes
+      // Blatt mit ausgefransten Kanten und Fettflecken (kein Knäuel – das wäre
+      // das Küchentuch aus dem Bio)
       return (
-        <group rotation={[-0.35, 0.35, 0.12]}>
-          {/* Nur leicht gewellt (±0,016), damit Ränder, Flecken und Glanz darauf liegen */}
-          <Part geo={G.wave(0.5, 0.4, 0.008, 9, 1)} double color="#F0E4C8" roughness={0.4} />
-          {/* braune Ränder oben und rechts */}
-          <Part geo={G.box(0.5, 0.05, 0.008, 0.002)} pos={[0, 0.18, 0.02]} color="#A8743A" roughness={1} />
-          <Part geo={G.box(0.05, 0.4, 0.008, 0.002)} pos={[0.23, 0, 0.02]} color="#B9864A" roughness={1} />
-          {/* Abdrücke von vier Keksen: Fettkreis mit dunklerem Rand */}
-          {(
-            [
-              [-0.1, 0.06, 0.016],
-              [0.06, 0.06, 0.02],
-              [-0.1, -0.1, 0.006],
-              [0.06, -0.1, 0.012],
-            ] as V3[]
-          ).map(([x, y, z]) => (
-            <group key={`${x}${y}`}>
-              <Part geo={G.circle(0.05, 16)} pos={[x, y, z]} basic double color="#D9BE88" />
-              <Part geo={G.ring(0.042, 0.055, 16)} pos={[x, y, z + 0.001]} basic double color="#B8884E" />
-            </group>
-          ))}
-          {/* linkes Ende eingerollt (Backpapier kommt von der Rolle) */}
-          <Part
-            geo={G.cyl(0.035, 0.035, 0.4, 14, true)}
-            pos={[-0.25, 0, 0.027]}
-            double
-            color="#F0E4C8"
-            roughness={0.4}
-          />
-          {/* Glanz der Beschichtung */}
-          <Part
-            geo={G.box(0.03, 0.3, 0.004, 0.001)}
-            pos={[-0.17, -0.02, 0.017]}
-            rot={[0, 0, -0.3]}
-            basic
-            noDepthWrite
-            color="#FFFFFF"
-            opacity={0.55}
-          />
+        <group rotation={[-0.75, 0.1, 0.16]} scale={1.18}>
+          <Part geo={G.bakingSheet(false)} double color="#EBB286" emissive="#2C1B10" />
+          <Part geo={G.bakingSheet(true)} double color="#C68A58" emissive="#2C1B10" />
         </group>
       );
 
@@ -559,23 +524,59 @@ export function renderExtraModel(key: string, name = ""): ReactElement | null {
     case "jar":
       // Vier Gläser, vier Inhalte (vorher alle rot gefüllt):
       if (name.includes("gurken")) {
-        // Gurkenglas: hoch, grünliche Brühe mit Gurken, grüner Deckel
+        // Gurkenglas (Vorlage: Foto) mit vergammelten Gurken: schrumpelig, braune
+        // Faulstellen und Schimmel, trübe Brühe; grüner Deckel, Etikett ohne Marke
         return (
-          <group rotation={[0.15, 0.3, 0.05]}>
-            {/* Grünlich getöntes Glas statt eigener Brühe-Schicht: so bleiben die
-                Gurken sichtbar (zwei durchsichtige Schichten sortiert three.js nicht sicher) */}
-            <Cyl r={0.19} h={0.44} color="#C9DDA0" opacity={0.55} />
+          <group rotation={[0.12, 0.2, 0.03]} scale={1.1}>
+            {/* Gurken: [x, y, z, Neigung, Länge] */}
             {(
               [
-                [-0.07, 0.05],
-                [0.07, 0.06],
-                [0, -0.08],
-              ] as [number, number][]
-            ).map(([x, z]) => (
-              <Cyl key={`${x}${z}`} r={0.045} h={0.32} pos={[x, -0.04, z]} rot={[0, 0, x * 0.8]} color="#5E8F2F" />
+                [-0.075, 0.095, 0.08, 0.22, 2.1],
+                [0.04, 0.115, 0.095, -0.3, 1.8],
+                [0.11, 0.07, 0.02, 0.1, 2.2],
+                [-0.03, 0.07, -0.08, 1.1, 2],
+                [-0.1, -0.12, 0.06, -0.12, 2.1],
+                [0.015, -0.17, 0.095, 1.45, 1.9],
+                [0.1, -0.11, 0.06, 0.25, 2.2],
+                [0.0, -0.07, -0.08, -0.4, 2.1],
+              ] as const
+            ).map(([x, y, z, tilt, length], i) => (
+              <group key={i} position={[x, y, z]} rotation={[0, 0, tilt]}>
+                <Part geo={G.crumple(0.05, 0.2, i + 2, 3)} scale={[1, length, 1]} color={["#737224", "#857A2A", "#5C5A1C"][i % 3]} emissive="#101004" />
+              </group>
             ))}
-            <Cyl r={0.195} h={0.06} pos={[0, 0.25, 0]} color="#2E7D32" />
-            <Shine size={[0.035, 0.32, 0.01]} pos={[-0.105, 0, 0.16]} rot={[0, -0.55, 0]} />
+            {/* Faulstellen (braun) und Schimmel (hell) vorn auf den Gurken: [x, y, z, Größe, Schimmel] */}
+            {(
+              [
+                [-0.085, 0.13, 0.126, 0.026, 0],
+                [0.055, 0.075, 0.14, 0.022, 0],
+                [-0.095, -0.14, 0.108, 0.024, 0],
+                [0.04, -0.17, 0.14, 0.022, 0],
+                [-0.065, 0.075, 0.136, 0.03, 1],
+                [0.03, 0.15, 0.138, 0.022, 1],
+                [0.09, -0.135, 0.11, 0.028, 1],
+                [-0.02, -0.15, 0.142, 0.018, 1],
+              ] as const
+            ).map(([x, y, z, r, mold], i) => (
+              <Part key={i} geo={G.crumple(r, 0.45, i + 21, 1)} pos={[x, y, z]} scale={[1, 1, 0.35]} flat color={mold ? "#DCE2D2" : "#4A3410"} emissive={mold ? "#2A3026" : undefined} />
+            ))}
+            {/* Senfkörner unten, Dill zwischen den Gurken */}
+            {[-0.11, -0.06, -0.01, 0.04, 0.09].map((x, i) => (
+              <Part key={x} geo={G.ball(0.013, 6, 4)} pos={[x, -0.225 + (i % 2) * 0.016, 0.12]} color="#E4C65A" />
+            ))}
+            {[-0.5, 0, 0.55].map((a) => (
+              <Part key={a} geo={G.cyl(0.004, 0.004, 0.13, 4)} pos={[0.02 + a * 0.05, 0.135, 0.145]} rot={[0, 0, a]} color="#3F6B1C" />
+            ))}
+            <Part geo={G.lathe(36, [0.001, -0.25, 0.15, -0.25, 0.19, -0.23, 0.208, -0.18, 0.21, 0.08, 0.198, 0.15, 0.158, 0.2, 0.145, 0.215, 0.145, 0.245])} double noDepthWrite color="#CFC27C" opacity={0.34} />
+            <Part geo={G.cyl(0.16, 0.16, 0.056, 36)} pos={[0, 0.265, 0]} color="#27913F" emissive="#04180A" />
+            <Part geo={G.torus(0.158, 0.006, 6, 36)} pos={[0, 0.24, 0]} rot={[Math.PI / 2, 0, 0]} color="#1C6E2E" />
+            <Part geo={G.cyl(0.085, 0.085, 0.005, 28)} pos={[0, 0.296, 0]} color="#F2D84A" />
+            {/* Etikett vorn: hell mit grünem Namensfeld */}
+            <Part geo={G.cyl(0.214, 0.214, 0.13, 28, true, -0.9, 1.8)} pos={[0, -0.04, 0]} double color="#E9E36A" emissive="#2A280A" />
+            <Part geo={G.cyl(0.217, 0.217, 0.05, 20, true, -0.55, 1.1)} pos={[0, -0.025, 0]} double color="#2C6B2A" />
+            <Part geo={G.cyl(0.219, 0.219, 0.012, 16, true, -0.35, 0.7)} pos={[0, -0.025, 0]} double color="#F4F1C8" />
+            <Part geo={G.cyl(0.217, 0.217, 0.014, 16, true, -0.4, 0.8)} pos={[0, -0.075, 0]} double color="#C7502E" />
+            <Shine size={[0.024, 0.32, 0.004]} pos={[-0.14, -0.01, 0.162]} rot={[0, -0.71, 0]} />
           </group>
         );
       }
@@ -806,16 +807,10 @@ export function renderExtraModel(key: string, name = ""): ReactElement | null {
       );
 
     case "gum":
-      // Kaugummi: zerkauter rosa Klumpen, daneben ein
-      // frischer Streifen halb aus dem grünen Papier
+      // Zerkauter, blassrosa Kaugummi (Vorlage: Foto)
       return (
-        <group rotation={[0.35, 0.3, 0]}>
-          <Part geo={G.crumple(0.13, 0.22, 11, 1)} pos={[-0.08, 0, 0]} scale={[1.2, 0.8, 0.9]} flat color="#F9A8D4" roughness={0.8} />
-          <group position={[0.17, -0.06, 0.06]} rotation={[0, 0, 0.35]}>
-            <Box size={[0.06, 0.24, 0.02]} pos={[0, 0.03, 0]} color="#F1F5F9" />
-            <Box size={[0.066, 0.16, 0.026]} pos={[0, -0.03, 0]} color="#16A34A" />
-            <Box size={[0.072, 0.025, 0.03]} pos={[0, -0.02, 0]} color="#FFFFFF" />
-          </group>
+        <group rotation={[0.3, 0.45, 0.08]} scale={1.1}>
+          <Part geo={G.gumLump()} color="#FFCBD6" emissive="#53262F" />
         </group>
       );
 
@@ -871,23 +866,22 @@ export function renderExtraModel(key: string, name = ""): ReactElement | null {
       );
 
     case "breadbag":
-      // Brötchentüte: helle Papiertüte mit gezacktem Rand oben, rotbraunem
-      // Bäcker-Aufdruck (Brezel-Ring) und Faltkante unten
+      // Brötchentüte aus braunem Papier: unten eckig, Seiten eingefaltet, oben
+      // zweimal umgerollt (Vorlage: Foto)
       return (
-        <group rotation={[0.15, 0.3, -0.06]}>
-          <Box size={[0.34, 0.46, 0.08]} color="#F2E6CC" />
-          {[-0.136, -0.068, 0, 0.068, 0.136].map((x) => (
-            <Part
-              key={x}
-              geo={G.poly(0.078, 0, [-0.034, 0, 0.034, 0, 0, 0.03])}
-              pos={[x, 0.245, 0]}
-              color="#F2E6CC"
-            />
-          ))}
-          <Part geo={G.ring(0.05, 0.075, 18)} pos={[0, 0.03, 0.042]} basic color="#A0522D" />
-          <Part geo={G.box(0.2, 0.025, 0.002, 0.0005)} pos={[0, -0.09, 0.042]} basic color="#A0522D" />
-          <Part geo={G.box(0.14, 0.015, 0.002, 0.0005)} pos={[0, -0.13, 0.042]} basic color="#C08A5A" />
-          <Part geo={G.box(0.34, 0.012, 0.002, 0.0005)} pos={[0, -0.19, 0.042]} basic color="#D6C3A0" />
+        <group rotation={[0.2, -0.62, 0]} scale={1.2}>
+          <Part geo={G.paperBag()} double color="#D9AB75" />
+          <group position={[0, 0.222, 0.008]} rotation={[0, 0, Math.PI / 2]}>
+            <Part geo={G.cyl(0.036, 0.036, 0.298, 14)} scale={[1, 1, 0.9]} color="#E2B782" />
+            {/* Lagen an beiden Enden der Rolle */}
+            {[-0.1505, 0.1505].map((y) => (
+              <group key={y} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]}>
+                <Part geo={G.ring(0.017, 0.022, 16)} basic double color="#96693C" />
+              </group>
+            ))}
+          </group>
+          {/* Schattenkante unter der Rolle */}
+          <Part geo={G.box(0.29, 0.008, 0.058, 0.002)} pos={[0, 0.186, 0.004]} color="#A97C4C" />
         </group>
       );
 

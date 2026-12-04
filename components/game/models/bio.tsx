@@ -1,7 +1,8 @@
 // Datei: components/game/models/bio.tsx
 // Modelle: Biomüll
 
-import { G, Part, LEAF_POINTS } from "./shared";
+import * as B from "./bio-shapes";
+import { G, Part } from "./shared";
 import { type V3 } from "./shared";
 
 /** Umriss einer Kaffeefiltertüte (unten schmal, oben breit). */
@@ -11,99 +12,43 @@ const BREAD_SLICE = [
   0.06, 0.22, -0.06, 0.22, -0.16, 0.2, -0.23, 0.15, -0.24, 0.09, -0.19, 0.04,
 ];
 
+// Umriss eines Ahornblatts (fünf Spitzen, kurzer Stiel)
+const MAPLE = [
+  0, 0.11, 0.024, 0.05, 0.06, 0.068, 0.05, 0.022, 0.105, 0.03, 0.078, -0.012,
+  0.09, -0.045, 0.026, -0.036, 0.008, -0.05, 0.008, -0.1, -0.008, -0.1,
+  -0.008, -0.05, -0.026, -0.036, -0.09, -0.045, -0.078, -0.012, -0.105, 0.03,
+  -0.05, 0.022, -0.06, 0.068, -0.024, 0.05,
+];
+
 const FILTER =[-0.08, -0.21, 0.08, -0.21, 0.22, 0.21, -0.22, 0.21];
 
 export function renderBioModel(key: string, name: string) {
   switch (key) {
-    case "banana":
+    case "banana": {
+      // Bananenschale: Stiel oben, vier Lappen liegen unregelmäßig am Boden;
+      // außen reifes Gelb mit braunen Sprenkeln, innen hell
+      const WIDTH = [0.058, 0.07, 0.062, 0.043, 0.012];
+      const dots = (i: number, j: number) => (i * 13 + j * 7) % 41 === 0 || i > 28;
+      const flaps: [string, number[], [number, number, number]][] = [
+        ["back-l", [0, 0.07, -0.02, -0.08, -0.05, -0.07, -0.17, -0.13, -0.09, -0.28, -0.1, -0.08, -0.33, -0.05, -0.05], [0, 0.6, 1]],
+        ["back-r", [0, 0.07, -0.02, 0.07, -0.07, -0.06, 0.17, -0.14, -0.08, 0.29, -0.13, -0.05], [0, 0.6, 1]],
+        ["front-l", [-0.008, 0.08, 0.02, -0.065, -0.06, 0.09, -0.15, -0.2, 0.12, -0.27, -0.23, 0.15, -0.37, -0.19, 0.13], [-0.4, 0.6, 1]],
+        ["front-r", [0.012, 0.08, 0.02, 0.05, -0.09, 0.09, 0.1, -0.22, 0.13, 0.22, -0.26, 0.15, 0.32, -0.23, 0.1], [0.4, 0.6, 1]],
+      ];
       return (
-        <group rotation={[0.15, 0.2, -0.15]} scale={0.85}>
-          {/* Stielansatz und Mitte */}
-          <Part
-            geo={G.cyl(0.045, 0.06, 0.16, 10)}
-            pos={[0, 0.34, 0]}
-            rot={[0, 0, 0.1]}
-            color="#6B4A22"
-            roughness={1}
-          />
-          <Part
-            geo={G.ball(0.1, 12, 8)}
-            pos={[0, 0.2, 0]}
-            scale={[1.1, 0.8, 0.5]}
-            color="#EAB308"
-            roughness={0.8}
-          />
-          {/* drei aufgeklappte Schalenlappen */}
-          {[-1.0, 0, 1.0].map((a, i) => {
-            const len = i === 1 ? 0.54 : 0.48;
-            const dx = Math.sin(a);
-            const dy = -Math.cos(a);
-            const dist = len / 2 + 0.04;
-            const cx = dx * dist;
-            const cy = 0.2 + dy * dist;
-            const sy = len / 0.2;
-            const tip = len + 0.04;
-            const spot = 0.04 + len * 0.6;
-
-            return (
-              <group key={i}>
-                <Part
-                  geo={G.ball(0.1, 12, 8)}
-                  pos={[cx, cy, -0.012]}
-                  rot={[0, 0, Math.PI + a]}
-                  scale={[1.02, sy * 1.03, 0.11]}
-                  color="#B98A0A"
-                  roughness={0.9}
-                />
-                <Part
-                  geo={G.ball(0.1, 12, 8)}
-                  pos={[cx, cy, 0]}
-                  rot={[0, 0, Math.PI + a]}
-                  scale={[0.95, sy, 0.12]}
-                  color="#F7D117"
-                  roughness={0.8}
-                />
-                <Part
-                  geo={G.ball(0.1, 12, 8)}
-                  pos={[cx, cy, 0.028]}
-                  rot={[0, 0, Math.PI + a]}
-                  scale={[0.62, sy * 0.88, 0.12]}
-                  color="#FFF1BE"
-                  roughness={0.9}
-                />
-                <Part
-                  geo={G.ball(0.035, 8, 6)}
-                  pos={[dx * tip, 0.2 + dy * tip, 0]}
-                  color="#4A3216"
-                  roughness={1}
-                />
-                <Part
-                  geo={G.circle(0.02, 10)}
-                  pos={[
-                    dx * spot - dy * 0.025,
-                    0.2 + dy * spot + dx * 0.025,
-                    0.046,
-                  ]}
-                  basic
-                  color="#8A5A2B"
-                  opacity={0.6}
-                />
-                <Part
-                  geo={G.circle(0.014, 10)}
-                  pos={[
-                    dx * (spot - 0.12) + dy * 0.03,
-                    0.2 + dy * (spot - 0.12) - dx * 0.03,
-                    0.046,
-                  ]}
-                  basic
-                  color="#8A5A2B"
-                  opacity={0.55}
-                />
-              </group>
-            );
-          })}
+        <group rotation={[0.14, 0.12, 0]} scale={1.05}>
+          <Part geo={B.strip("stem", [0, 0.04, 0, 0.006, 0.14, 0, 0.022, 0.22, 0, 0.055, 0.275, 0], [0, 0, 1], [0.07, 0.045, 0.03, 0.027], 0.036)} double color="#F2CF3A" emissive="#2E2606" />
+          <Part geo={B.strip("stem-tip", [0.046, 0.263, 0, 0.062, 0.287, 0, 0.082, 0.303, 0], [0, 0, 1], [0.029, 0.024, 0.02], 0.026)} double color="#5C4318" />
+          {flaps.map(([id, path, face]) => (
+            <group key={id}>
+              <Part geo={B.strip(`${id}-a`, path, face, WIDTH, 0.024, 1, (i, j) => !dots(i, j))} double color="#FFDF45" emissive="#33290A" />
+              <Part geo={B.strip(`${id}-b`, path, face, WIDTH, 0.024, 1, dots)} double color="#A9741C" />
+              <Part geo={B.strip(`${id}-c`, path, face, WIDTH, 0.024, -1)} double color="#FFF0B8" emissive="#2E2812" />
+            </group>
+          ))}
         </group>
       );
+    }
 
     case "coffee":
       if (name.includes("kaffeesatz")) {
@@ -157,110 +102,108 @@ export function renderBioModel(key: string, name: string) {
       );
 
     case "eggshell":
-      // Eierschale: EINE aufgebrochene Halbschale (Nutzer, 7.11.: nur eine, nicht vier),
-      // außen hellbraun, innen weiß, zur Kamera gekippt, damit man hineinsieht
+      // Untere Hälfte einer aufgeschlagenen braunen Eierschale, unregelmäßig
+      // gebrochener Rand, innen weißlich
       return (
-        <group rotation={[0.7, -0.3, 0.15]}>
-          <group rotation={[Math.PI, 0, 0]} scale={[1, 1.25, 1]}>
-            <Part geo={G.ball(0.3, 16, 10, 0, Math.PI * 0.5)} flat color="#E3B98A" roughness={0.9} />
-            <Part geo={G.ball(0.285, 16, 10, 0, Math.PI * 0.5)} double flat color="#FFF8EE" roughness={0.9} />
+        <group rotation={[0.45, 0.2, 0.14]} scale={1.15}>
+          <group position={[0, 0.03, 0]}>
+            <Part geo={B.eggShell(0)} color="#EBBD93" emissive="#3A2818" double />
+            <Part geo={B.eggShell(1)} color="#FBF3E4" emissive="#3E382C" double />
+            <Part geo={B.eggShell(2)} color="#FFFDF6" emissive="#45423A" double />
           </group>
         </group>
       );
 
     case "peel": {
       if (name.includes("kartoffel")) {
-        // Ganze Kartoffel (Nutzer, 8.11.: Früchte statt Schalen): braun, knollig, mit Augen und kleinen Keimen
+        // Zwei Kartoffelschalen: dünne, gedrehte Streifen mit unregelmäßigem
+        // Rand, außen sandbraun mit Sprenkeln, innen hellgelb
+        const A = [-0.29, -0.09, 0, -0.22, 0.06, 0.06, -0.08, 0.14, 0.04, 0.05, 0.07, 0.1, 0.12, -0.03, 0.06, 0.23, -0.04, 0, 0.3, 0.06, -0.03];
+        const WA = [0.018, 0.058, 0.082, 0.067, 0.078, 0.062, 0.07, 0.048, 0.056, 0.014];
+        const C = [-0.23, -0.17, 0.05, -0.13, -0.08, 0.11, -0.01, -0.11, 0.08, 0.09, -0.18, 0.1, 0.2, -0.15, 0.07, 0.25, -0.08, 0.03];
+        const WC = [0.012, 0.047, 0.06, 0.042, 0.055, 0.045, 0.012];
+        const speck = (i: number, j: number) => (i * 11 + j * 3) % 29 === 0 || (i * 5 + j * 13) % 53 === 0;
         return (
-          <group rotation={[0.45, 0.35, -0.15]}>
-            <Part
-              geo={G.crumple(0.2, 0.22, 7, 2)}
-              scale={[1.3, 0.85, 1]}
-              pos={[-0.04, 0, 0]}
-              flat
-              color="#B98B54"
-              roughness={1}
-            />
-            {/* Augen */}
-            {(
-              [
-                [-0.17, 0.08, 0.15],
-                [-0.08, -0.08, 0.18],
-                [0.14, -0.06, 0.16],
-              ] as V3[]
-            ).map((p, i) => (
-              <Part key={i} geo={G.ball(0.018, 5, 4)} pos={p} color="#5A3C1E" roughness={1} />
-            ))}
+          <group rotation={[0.2, 0.15, 0.08]} scale={1.1}>
+            <Part geo={B.strip("peel-a1", A, [0, 0.25, 1], WA, 0.01, 1, (i, j) => !speck(i, j))} double color="#D9B06C" emissive="#2A1E0C" />
+            <Part geo={B.strip("peel-a2", A, [0, 0.25, 1], WA, 0.01, 1, speck)} double color="#A87C42" />
+            <Part geo={B.strip("peel-a3", A, [0, 0.25, 1], WA, 0.01, -1)} double color="#F8E6A6" emissive="#2E2810" />
+            <Part geo={B.strip("peel-c1", C, [0, 0.5, 1], WC, 0.009, 1)} double color="#FBEBAE" emissive="#332C14" />
+            <Part geo={B.strip("peel-c2", C, [0, 0.5, 1], WC, 0.009, -1)} double color="#C99E5C" />
           </group>
         );
       }
       if (name.includes("zwiebel")) {
-        // Ganze Zwiebel: goldbraune Knolle mit Längsrippen, trockener Spitze oben und Wurzelbüschel unten
+        // Vergammelte Zwiebel: matte Knolle mit braunschwarzen Faulstellen und
+        // Schimmel, welker Trieb, abstehende Haut, dunkler Wurzelansatz
         return (
-          <group rotation={[0.35, 0.3, -0.12]}>
-            <Part geo={G.ball(0.22, 16, 12)} scale={[1.05, 0.85, 1.05]} color="#C98A3A" roughness={0.9} />
-            {/* Hals: zieht sich nach oben zur Spitze zusammen (macht aus der Kugel eine Zwiebel) */}
-            <Part geo={G.cyl(0.035, 0.14, 0.2, 12)} pos={[0, 0.2, 0]} color="#C98A3A" roughness={0.9} />
-            {[0, 0.5, 1.0, 1.5, 2.0, 2.5].map((a) => (
-              <Part
-                key={a}
-                geo={G.torus(0.218, 0.009, 4, 16, Math.PI)}
-                rot={[0, a, 0]}
-                scale={[1.05, 0.85, 1.05]}
-                color="#8A4F14"
-                roughness={1}
-              />
-            ))}
-            {/* trockene Spitze */}
-            <Part geo={G.cyl(0.004, 0.035, 0.16, 8)} pos={[0, 0.38, 0]} rot={[0, 0, 0.2]} color="#7A4A18" roughness={1} />
-            {/* Wurzelbüschel */}
-            {[-0.06, -0.02, 0.02, 0.06].map((x) => (
-              <Part key={x} geo={G.cyl(0.007, 0.007, 0.1, 4)} pos={[x, -0.2, 0.01]} rot={[0, 0, x * 6]} color="#F1E8D6" roughness={1} />
-            ))}
+          <group rotation={[0.2, 0.2, -0.07]} scale={1.15}>
+            <group position={[0, -0.06, 0]}>
+              <Part geo={B.onion(0)} color="#CF9C5C" emissive="#241606" />
+              <Part geo={B.onion(1)} color="#BC7C3C" emissive="#1E1004" />
+              <Part geo={B.onion(2)} color="#D9BE82" emissive="#28200E" />
+              <Part geo={B.onion(3)} color="#9A6A32" emissive="#140A02" />
+              <Part geo={B.onion(4)} color="#573A18" />
+              {/* Schimmelflaum auf den Faulstellen: [x, y, z, Größe] */}
+              {(
+                [
+                  [-0.09, -0.075, 0.2, 0.036],
+                  [-0.125, -0.04, 0.18, 0.024],
+                  [-0.06, -0.11, 0.185, 0.02],
+                  [0.19, 0.02, 0.125, 0.022],
+                  [0.17, 0.05, 0.14, 0.015],
+                ] as [number, number, number, number][]
+              ).map(([x, y, z, r], i) => (
+                <Part key={i} geo={G.crumple(r, 0.5, i + 11, 1)} pos={[x, y, z]} scale={[1, 0.8, 0.22]} flat color={i % 2 ? "#7F9478" : "#B4C0A6"} emissive="#141A12" />
+              ))}
+              <Part geo={B.strip("sprout", [0, 0.25, 0, -0.008, 0.32, 0, -0.03, 0.39, 0.01, -0.022, 0.43, 0.01], [0, 0, 1], [0.03, 0.024, 0.018, 0.008], 0.018)} double color="#9C9440" />
+              <Part geo={B.strip("neck-a", [0.01, 0.25, 0.01, 0.025, 0.31, 0.02, 0.075, 0.33, 0.03, 0.1, 0.31, 0.04], [0, 0.4, 1], [0.025, 0.017, 0.012, 0.003], 0.006)} double color="#A56A35" />
+              <Part geo={B.strip("neck-b", [-0.02, 0.24, 0, -0.045, 0.29, 0.02, -0.04, 0.33, 0.03], [0.3, 0, 1], [0.022, 0.015, 0.003], 0.005)} double color="#C98F50" />
+              <Part geo={B.strip("onion-skin", [0.17, -0.12, 0.12, 0.23, -0.06, 0.14, 0.27, 0.0, 0.12], [0.6, 0, 1], [0.042, 0.028, 0.003], 0.004)} double color="#D08E4C" emissive="#2A1604" />
+              <Part geo={G.crumple(0.05, 0.45, 5, 1)} pos={[0, -0.2, 0]} scale={[1.15, 0.45, 1.15]} flat color="#7A5A38" />
+              {[-0.045, -0.025, -0.006, 0.014, 0.032, 0.05].map((x, i) => (
+                <Part key={x} geo={G.cyl(0.002, 0.004, 0.045 + (i % 3) * 0.014, 4)} pos={[x, -0.228, 0.012 + (i % 2) * 0.012]} rot={[0, 0, x * 14]} color="#A98C66" />
+              ))}
+            </group>
           </group>
         );
       }
       const isCarrot = name.includes("karotte");
       if (isCarrot) {
-        // Ganze Möhre (Nutzer, 8.11.: Früchte statt Schalen): Kegel, Spitze unten, Querringen und Grün.
-        // Radius bei Höhe y: 0,012 + 0,088 · (y + 0,3) / 0,6
+        // Karottenschalen (Vorlage: Foto): lockerer Haufen dünner, geringelter
+        // Streifen in verschiedenen Orangetönen
+        const shades = ["#FF9333", "#F57C14", "#FFA94D", "#FB8620", "#E96D0C"];
         return (
-          <group rotation={[0.45, 0.35, -0.15]}>
-            <group rotation={[0, 0, -0.7]}>
-            <Part geo={G.cyl(0.1, 0.012, 0.6, 12)} color="#F97316" roughness={0.85} />
-            {(
-              [
-                [0.17, 0.082],
-                [0.03, 0.062],
-                [-0.1, 0.042],
-              ] as [number, number][]
-            ).map(([y, r]) => (
-              <Part
-                key={y}
-                geo={G.torus(r, 0.007, 4, 14)}
-                pos={[0, y, 0]}
-                rot={[Math.PI / 2, 0, 0]}
-                color="#C2410C"
-                roughness={1}
-              />
-            ))}
-            {/* Grün oben */}
-            {(
-              [
-                [-0.04, 0.4, 0.35],
-                [0.0, 0.42, 0.0],
-                [0.045, 0.4, -0.4],
-              ] as V3[]
-            ).map(([x, y, rz], i) => (
-              <Part
-                key={i}
-                geo={G.cyl(0.006, 0.026, 0.22, 6)}
-                pos={[x, y, 0]}
-                rot={[0, 0, rz]}
-                color="#22A04A"
-                roughness={0.9}
-              />
-            ))}
+          <group rotation={[0.5, 0.15, 0]} scale={1.5}>
+            <group position={[0, -0.05, 0]}>
+              {Array.from({ length: 22 }, (_, k) => {
+                // fester „Zufall“ je Streifen: Start, Richtung, Höhe, Schwung
+                const r = (n: number) => {
+                  const v = Math.sin(k * 57.3 + n * 17.7) * 43758.5453;
+                  return v - Math.floor(v);
+                };
+                const angle = k * 2.4 + r(1);
+                const height = 0.24 * (1 - k / 24) - 0.05;
+                const path: number[] = [];
+                for (let i = 0; i < 5; i++) {
+                  const t = i / 4 - 0.5;
+                  const swing = (r(i + 2) - 0.5) * 0.17;
+                  const off = (r(9) - 0.5) * 0.22;
+                  const x = Math.cos(angle) * t * 0.52 - Math.sin(angle) * (off + swing);
+                  const z = Math.sin(angle) * t * 0.36 + Math.cos(angle) * (off + swing) * 0.7;
+                  path.push(x, height * (1 - 2.2 * t * t) + (r(i + 12) - 0.5) * 0.07, z);
+                }
+                const w = 0.016 + 0.012 * r(20);
+                return (
+                  <Part
+                    key={k}
+                    geo={B.strip(`carrot-${k}`, path, [r(21) - 0.5, 1, 0.5 + r(22)], [0.004, w, w * 0.75, w, 0.004], 0.004, 0, undefined, 14, 6)}
+                    double
+                    color={shades[k % shades.length]}
+                    emissive="#3A1A02"
+                  />
+                );
+              })}
             </group>
           </group>
         );
@@ -360,65 +303,47 @@ export function renderBioModel(key: string, name: string) {
         </group>
       );
 
-    case "leaves":
+    case "leaves": {
+      // Laubhaufen: viele Ahornblätter in Herbstfarben, verschieden groß und
+      // durcheinander, einige liegen lose am Rand
+      const colors = ["#E8641C", "#F5A623", "#C9362B", "#F7C53B", "#D9822B", "#8FA63A", "#A4462A", "#EE8A2E"];
+      const count = 70;
+      const r = (i: number, n: number) => {
+        const v = Math.sin(i * 12.9 + n * 78.2) * 43758.5453;
+        return v - Math.floor(v);
+      };
       return (
-        <group rotation={[0.2, -0.25, 0.28]}>
-          {(
-            [
-              { p: [0, 0, 0], r: [-0.9, 0, 0.3], c: "#B45309" },
-              { p: [0.14, 0.04, 0.06], r: [-1.0, 0.3, -0.7], c: "#CA8A04" },
-              { p: [-0.1, 0.02, -0.08], r: [-0.8, -0.4, 1.5], c: "#9A3412" },
-            ] as { p: V3; r: V3; c: string }[]
-          ).map((leaf, i) => (
-            <group key={i} position={leaf.p} rotation={leaf.r}>
-              <Part
-                geo={G.poly(0.012, 0.004, LEAF_POINTS)}
-                double
-                color={leaf.c}
-                roughness={1}
-              />
-              <Part
-                geo={G.box(0.012, 0.5, 0.004, 0.002)}
-                pos={[0, 0, 0.01]}
-                color="#5B2A0A"
-                roughness={1}
-              />
-            </group>
-          ))}
+        <group rotation={[0.34, 0, 0]} scale={1.08}>
+          <group position={[0, -0.1, 0]}>
+            <Part geo={G.cyl(0.05, 0.26, 0.11, 10)} pos={[0, 0.035, 0]} color="#9A5A22" />
+            {Array.from({ length: count }, (_, i) => {
+              const loose = i >= count - 8;
+              const dist = loose ? 0.31 + 0.09 * r(i, 1) : 0.3 * Math.sqrt(r(i, 1));
+              const a = i * 2.4 + r(i, 2);
+              const height = loose ? 0.006 : Math.max(0.18 * (1 - dist / 0.33), 0) * (0.6 + 0.5 * r(i, 3));
+              return (
+                <group key={i} position={[Math.sin(a) * dist * 1.15, height, Math.cos(a) * dist]} rotation={[0, a + (r(i, 4) - 0.5) * 2, 0]}>
+                  <group rotation={[-1.4 + (loose ? 0 : dist * 1.6) + (r(i, 5) - 0.5) * 0.8, (r(i, 6) - 0.5) * 0.7, r(i, 7) * 6]}>
+                    <Part geo={G.poly(0.004, 0, MAPLE)} scale={0.65 + 0.45 * r(i, 8)} color={colors[Math.floor(r(i, 9) * colors.length)]} emissive="#241004" double />
+                  </group>
+                </group>
+              );
+            })}
+          </group>
         </group>
       );
+    }
 
     case "nut":
-      // Aufgeknackte Walnuss: zwei Schalenhälften (außen braun, Wulstrand, innen hell) mit Naht,
-      // in einer Hälfte noch ein zweilappiger Kern – größer und mit Rand, damit man sie sofort erkennt
+      // Halbe Walnussschale: runzlige hellbraune Außenseite, heller Rand, innen leer
       return (
-        <group rotation={[0.9, 0.2, -0.1]}>
-          {(
-            [
-              [-0.2, 0.0, 0.0, 0.25],
-              [0.22, -0.03, 0.02, -0.35],
-            ] as [number, number, number, number][]
-          ).map(([x, y, z, rz], i) => (
-            <group key={i} position={[x, y, z]} rotation={[Math.PI, 0, rz]} scale={[1, 1.15, 0.95]}>
-              <Part geo={G.ball(0.21, 14, 8, 0, Math.PI * 0.5)} color="#7A4A22" roughness={1} />
-              <Part geo={G.ball(0.192, 14, 8, 0, Math.PI * 0.5)} double color="#DDBE8E" roughness={1} />
-              {/* Wulstrand */}
-              <Part geo={G.torus(0.2, 0.014, 5, 18)} rot={[Math.PI / 2, 0, 0]} color="#5E3A19" roughness={1} />
-              {/* Rippen außen */}
-              {[-0.5, 0, 0.5].map((a) => (
-                <Part
-                  key={a}
-                  geo={G.torus(0.2, 0.008, 4, 14, Math.PI)}
-                  rot={[0, a, 0]}
-                  color="#5E3A19"
-                  roughness={1}
-                />
-              ))}
-            </group>
-          ))}
-          {/* Kern: zwei Lappen mit Furche, liegt in der linken Hälfte */}
-          <Part geo={G.crumple(0.09, 0.3, 4, 1)} pos={[-0.25, 0.07, 0.02]} scale={[1.1, 0.6, 1]} flat color="#EBCB92" roughness={1} />
-          <Part geo={G.crumple(0.09, 0.3, 9, 1)} pos={[-0.16, 0.07, -0.02]} scale={[1.1, 0.6, 1]} flat color="#E3BC80" roughness={1} />
+        <group rotation={[0.4, -0.3, 0.07]} scale={1.15}>
+          <group position={[0, 0.03, 0]}>
+            <Part geo={B.walnut(0)} color="#E0B47A" emissive="#2C1C0A" double />
+            <Part geo={B.walnut(1)} color="#BE8A4E" emissive="#1E1004" double />
+            <Part geo={B.walnut(2)} color="#B98448" emissive="#1C0E02" double />
+            <Part geo={B.walnut(3)} color="#F2D6A4" emissive="#32240E" double />
+          </group>
         </group>
       );
 
@@ -486,34 +411,15 @@ export function renderBioModel(key: string, name: string) {
       );
 
     case "apple":
-      // Apfelrest: runder roter Apfel mit Stiel und Blatt, vorn rechts ein
-      // Biss (helles Fruchtfleisch) – rund und sofort als Apfel erkennbar
-      // (vorher ein schmales Kerngehäuse)
+      // Angebissener Apfel: gelb-rote, gesprenkelte Schale, unregelmäßiger Biss,
+      // leicht gebogener Stiel
       return (
-        <group rotation={[0.15, 0.2, 0]}>
-          <group rotation={[0, 0.6, 0]}>
-            <group rotation={[Math.PI / 2, 0, 0]}>
-              {/* Kugel ohne Kappe dort, wo abgebissen wurde */}
-              <Part geo={G.ball(0.24, 18, 12, 0.5, Math.PI - 0.5)} color="#D62F2F" roughness={0.5} />
-              <Part
-                geo={G.circle(0.24 * Math.sin(0.5), 18)}
-                pos={[0, 0.24 * Math.cos(0.5), 0]}
-                rot={[-Math.PI / 2, 0, 0]}
-                color="#FDF1CF"
-                roughness={0.8}
-              />
-            </group>
-          </group>
-          <Part geo={G.cyl(0.014, 0.02, 0.1, 6)} pos={[0, 0.27, 0]} rot={[0, 0, -0.2]} color="#5B3716" roughness={1} />
-          <Part
-            geo={G.poly(0.01, 0.003, LEAF_POINTS)}
-            pos={[0.06, 0.29, 0]}
-            rot={[0.3, 0, -1.1]}
-            scale={0.32}
-            double
-            color="#4CAF50"
-            roughness={0.9}
-          />
+        <group rotation={[0.12, 0.15, 0]} scale={1.1}>
+          <Part geo={B.apple(0)} color="#F6BE4E" emissive="#30200A" />
+          <Part geo={B.apple(3)} color="#EE8442" emissive="#2A1006" />
+          <Part geo={B.apple(1)} color="#DC4A34" emissive="#220604" />
+          <Part geo={B.apple(2)} color="#FFF4C8" emissive="#454020" />
+          <Part geo={B.strip("apple-stem", [0, 0.18, 0, 0.008, 0.24, 0, 0.035, 0.285, 0, 0.075, 0.31, 0], [0, 0, 1], [0.011, 0.009, 0.01, 0.013], 0.01)} double color="#7A4A20" />
         </group>
       );
 

@@ -161,7 +161,188 @@ function foilPoint(u: number, t: number) {
   );
 }
 
+/** Knitter-Höhe der Brötchentüte (-1 … 1): zufällige Werte auf einem groben
+ *  Raster, dazwischen linear – so entstehen eckige Falten statt Wellen */
+function paperNoise(x: number, y: number) {
+  const hash = (i: number, j: number) => {
+    const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
+    return (s - Math.floor(s)) * 2 - 1;
+  };
+  const gx = (x + y * 0.45) / 0.085;
+  const gy = (y - x * 0.3) / 0.095;
+  const i = Math.floor(gx);
+  const j = Math.floor(gy);
+  const fx = gx - i;
+  const fy = gy - j;
+  const low = hash(i, j) * (1 - fx) + hash(i + 1, j) * fx;
+  const high = hash(i, j + 1) * (1 - fx) + hash(i + 1, j + 1) * fx;
+  return low * (1 - fy) + high * fy;
+}
+
+/** Eckpunkte der Brötchentüte in Höhe t (0 unten … 1 oben), einmal rundherum:
+ *  unten ein Rechteck, oben flach zusammengedrückt, die Seiten nach innen gefaltet */
+function paperBagRing(t: number) {
+  const w = 0.158 - 0.012 * t;
+  const d = 0.098 - 0.074 * t ** 1.5;
+  const fold = 0.008 + 0.06 * t ** 1.4;
+  const y = -0.25 + 0.47 * t;
+  const ring: THREE.Vector3[] = [];
+  const face = (steps: number, at: (f: number, mid: number) => [number, number]) => {
+    for (let i = 0; i < steps; i++) {
+      const f = i / steps;
+      const mid = Math.sin(Math.PI * f);
+      const [x, z] = at(f, mid);
+      // Knitter nur in den Flächen, die Kanten bleiben scharf
+      const crease = 0.011 * paperNoise(x * 1.7 + z * 2.3, y) * Math.min(mid * 2, 1);
+      const out = new THREE.Vector3(x, 0, z).normalize().multiplyScalar(crease);
+      ring.push(new THREE.Vector3(x + out.x, y, z + out.z));
+    }
+  };
+  const belly = (mid: number) => 0.014 * mid * Math.sin(Math.PI * Math.min(t * 1.1, 1));
+  const inward = (f: number) => fold * (1 - Math.abs(2 * f - 1));
+  face(8, (f, mid) => [-w + 2 * w * f, d + belly(mid)]);
+  face(4, (f) => [w - inward(f), d - 2 * d * f]);
+  face(8, (f, mid) => [w - 2 * w * f, -d - belly(mid)]);
+  face(4, (f) => [-w + inward(f), -d + 2 * d * f]);
+  return ring;
+}
+
+/** Eckpunkt (i, j) im Faltenraster des Backpapiers: leicht verschoben und
+ *  verschieden hoch, dadurch entstehen viele schräge Knitterflächen */
+function bakingPoint(i: number, j: number, cols: number, rows: number) {
+  const rand = (n: number) => {
+    const s = Math.sin(i * 127.1 + j * 311.7 + n * 74.7) * 43758.5453;
+    return s - Math.floor(s) - 0.5;
+  };
+  const edge = i === 0 || j === 0 || i === cols || j === rows;
+  // am Rand nur leicht ausgefranst, innen stärker verschoben
+  const shift = edge ? 0.35 : 0.7;
+  const x = ((i + rand(1) * shift) / cols - 0.5) * 0.56;
+  const y = ((j + rand(2) * shift) / rows - 0.5) * 0.4;
+  const fold = 0.012 * Math.sin(x * 17 + y * 9) + 0.008 * Math.sin(y * 23 - x * 13);
+  return new THREE.Vector3(x, y, fold + rand(3) * 0.034);
+}
+
 export const G = {
+  /** Zerknittertes Blatt Backpapier. spots: nur die Fettflecken bzw. nur das
+   *  übrige Papier – Teile derselben Fläche, darum flackert nichts */
+  bakingSheet: memoGeo("bakingSheet", (spots: boolean) => {
+    const cols = 9;
+    const rows = 7;
+    const parts = 6;
+    // Fettflecken: [x, y, Radius]
+    const marks = [
+      [0.07, -0.03, 0.062],
+      [-0.12, 0.07, 0.048],
+      [0.16, 0.11, 0.03],
+      [-0.14, -0.1, 0.032],
+      [-0.01, 0.1, 0.018],
+      [0.19, -0.12, 0.022],
+    ];
+    const pos: number[] = [];
+    const triangle = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => {
+      // jede Knitterfläche in kleine Dreiecke teilen, damit die Flecken runde Ränder bekommen
+      const at = (u: number, v: number) =>
+        a.clone().addScaledVector(b.clone().sub(a), u / parts).addScaledVector(c.clone().sub(a), v / parts);
+      const add = (...tri: THREE.Vector3[]) => {
+        const x = (tri[0].x + tri[1].x + tri[2].x) / 3;
+        const y = (tri[0].y + tri[1].y + tri[2].y) / 3;
+        const greasy = marks.some(
+          ([mx, my, r]) => Math.hypot(x - mx, y - my) < r * (1 + 0.18 * Math.sin(x * 90 + y * 70)),
+        );
+        if (greasy === spots) for (const q of tri) pos.push(q.x, q.y, q.z);
+      };
+      for (let u = 0; u < parts; u++) {
+        for (let v = 0; v < parts - u; v++) {
+          add(at(u, v), at(u + 1, v), at(u, v + 1));
+          if (u + v < parts - 1) add(at(u + 1, v), at(u + 1, v + 1), at(u, v + 1));
+        }
+      }
+    };
+    for (let i = 0; i < cols; i++) {
+      for (let j = 0; j < rows; j++) {
+        const p = bakingPoint(i, j, cols, rows);
+        const q = bakingPoint(i + 1, j, cols, rows);
+        const r = bakingPoint(i + 1, j + 1, cols, rows);
+        const t = bakingPoint(i, j + 1, cols, rows);
+        // Diagonale abwechselnd, sonst sehen die Falten gestreift aus
+        if ((i * 7 + j * 3) % 5 < 2) {
+          triangle(p, q, r);
+          triangle(p, r, t);
+        } else {
+          triangle(p, q, t);
+          triangle(q, r, t);
+        }
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geometry.computeVertexNormals();
+    return geometry;
+  }),
+
+  /** Brötchentüte ohne den umgerollten Rand */
+  paperBag: memoGeo("paperBag", () => {
+    const rows = 12;
+    const rings = Array.from({ length: rows + 1 }, (_, r) => paperBagRing(r / rows));
+    const pos: number[] = [];
+    const add = (...points: THREE.Vector3[]) => points.forEach((p) => pos.push(p.x, p.y, p.z));
+    const n = rings[0].length;
+    for (let r = 0; r < rows; r++) {
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        add(rings[r][i], rings[r][j], rings[r + 1][j], rings[r][i], rings[r + 1][j], rings[r + 1][i]);
+      }
+    }
+    const bottom = new THREE.Vector3(0, -0.25, 0);
+    for (let i = 0; i < n; i++) add(bottom, rings[0][(i + 1) % n], rings[0][i]);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geometry.computeVertexNormals();
+    return geometry;
+  }),
+
+  /** Zerkauter Kaugummi: länglicher, weicher Klumpen mit Knubbeln und Dellen */
+  gumLump: memoGeo("gumLump", () => {
+    const geometry = new THREE.SphereGeometry(1, 44, 30);
+    const p = geometry.attributes.position;
+    // [Richtung x, y, z, Höhe (negativ = Delle), Breite]
+    const marks = [
+      [0.1, 0.95, 0.3, 0.42, 0.22],
+      [-0.35, 0.85, 0.4, 0.28, 0.2],
+      [0.45, 0.15, 0.88, 0.26, 0.22],
+      [-0.05, -0.3, 0.95, 0.22, 0.18],
+      [-0.96, 0.05, 0.28, -0.34, 0.3],
+      [-0.45, 0.3, 0.84, -0.24, 0.17],
+      [0.15, 0.4, 0.9, -0.24, 0.17],
+      [0.55, 0.72, 0.42, -0.2, 0.2],
+      [-0.7, 0.6, 0.4, 0.18, 0.18],
+      [0.85, 0.35, 0.4, 0.14, 0.2],
+    ];
+    const v = new THREE.Vector3();
+    const m = new THREE.Vector3();
+    const round = (a: number, e: number) => Math.sign(a) * Math.abs(a) ** e;
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).normalize();
+      let k = 1 + 0.025 * Math.sin(v.x * 9 + v.y * 5) * Math.sin(v.z * 8 - v.y * 7);
+      for (const [x, y, z, height, width] of marks) {
+        k += height * Math.exp(-v.distanceToSquared(m.set(x, y, z).normalize()) / width ** 2);
+      }
+      // zwei schräge Quetschfalten
+      k -= 0.13 * Math.exp(-(((v.x + 0.5 * v.y + 0.3) / 0.09) ** 2));
+      k -= 0.1 * Math.exp(-(((v.x - 0.4 * v.y - 0.28) / 0.08) ** 2));
+      const taper = 1 + 0.12 * v.x;
+      p.setXYZ(
+        i,
+        round(v.x, 0.65) * 0.24 * k,
+        Math.max(round(v.y, 0.8) * 0.13 * k * taper, -0.095),
+        round(v.z, 0.8) * 0.14 * k * taper,
+      );
+    }
+    geometry.computeVertexNormals();
+    return geometry;
+  }),
+
   /** Quader mit abgerundeten Kanten */
   box: memoGeo("box", (w: number, h: number, d: number, r: number = 0.03) => {
     const rr = Math.max(
