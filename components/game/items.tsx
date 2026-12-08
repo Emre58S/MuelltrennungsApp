@@ -11,16 +11,17 @@ import * as Haptics from "expo-haptics";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 
+import { CURVE_REACH } from "@/game/curve-throw";
 import { type Item } from "@/constants/items";
 import {
   arcFor,
   type Ball,
   type BallEvent,
-  ballisticPoint,
   ballSettled,
   BIN_SHAPE,
   type BinCollider,
-  firstTouch,
+  type BinSlide,
+  type LidFlap,
   FLIGHT_TIME,
   freshBall,
   lobVelocity,
@@ -28,9 +29,14 @@ import {
   type PropCollider,
   stepBall,
   throwArc,
+  TRACE_POINTS,
+  traceShot,
+  waveSlide,
 } from "@/game/physics";
+import { itemMaterial } from "@/game/item-mass";
+import { type TrailId } from "@/game/rewards";
 import { perfMark } from "@/utils/perf-marks";
-import { sfx } from "@/utils/sfx";
+import { sfx, sfxMaterial } from "@/utils/sfx";
 
 import {
   easeOutBack,
@@ -80,6 +86,7 @@ export const PreviewItem = memo(function PreviewItem({
   const aim = useRef(0);
   const lean = useRef(0);
   const pull = useRef(0);
+  const spin = useRef(0);
 
   useFrame((state, rawDelta) => {
     const g = ref.current;
@@ -111,6 +118,25 @@ export const PreviewItem = memo(function PreviewItem({
     const toX = guide ? guide.x : target?.x;
     const dirX = toX !== undefined ? THREE.MathUtils.clamp((toX - position.x) / 2, -1, 1) : 0;
     lean.current = THREE.MathUtils.damp(lean.current, dirX, 10, delta);
+
+    // Am Finger (Test-Level): folgt ihm und wirbelt mit Drall
+    const held = bus.current.held;
+    // Losgelassen: Dreh-Winkel vergessen – der nächste Gegenstand liegt wieder gerade in der Hand
+    if (!held) spin.current = 0;
+    if (held) {
+      if (Math.abs(held.curve) > 0.01) spin.current += held.curve * delta * 16;
+      else {
+        // Ohne Drall dreht er sich zurück auf die gerade Stellung (nächste ganze Umdrehung)
+        const home = Math.round(spin.current / (Math.PI * 2)) * Math.PI * 2;
+        spin.current = THREE.MathUtils.damp(spin.current, home, 9, delta);
+      }
+      g.scale.setScalar(scale * 1.06);
+      g.position.x = THREE.MathUtils.damp(g.position.x, held.x, 30, delta);
+      g.position.y = THREE.MathUtils.damp(g.position.y, held.y, 30, delta);
+      g.position.z = THREE.MathUtils.damp(g.position.z, held.z, 30, delta);
+      g.rotation.set(0.15, -0.3 - spin.current, -held.curve * 0.35);
+      return;
+    }
 
     // Auftauchen mit Überschwinger
     const pop = calm ? 1 : easeOutBack(Math.min(age.current / 0.3, 1));
@@ -151,11 +177,48 @@ export const PreviewItem = memo(function PreviewItem({
 
 const DOTS = 14;
 const NO_PROPS: PropCollider[] = [];
-const DOT_GEO = new THREE.SphereGeometry(1, 10, 8);
 
-/** Flugbahn-Vorschau beim Zurückziehen (Zielwurf, Trickwürfe): genau die
- *  Bahn, die das Loslassen jetzt auslösen würde (dieselbe Physik wie der Wurf),
- *  bis zur ersten Berührung. Man sieht nur den Anfang (`share`) – das Ende
+/** Bewegte Zieltonne (Trickwürfe): welche Tonne, wie sie fährt und ob ihr
+ *  Deckel von selbst auf- und zuklappt (`flapAll`: alle Deckel). */
+export type BinSlideSpec = {
+  bin: number;
+  slide?: BinSlide;
+  flap?: LidFlap;
+  flapAll?: boolean;
+  /** Alle Tonnen rollen (je um einen Takt versetzt), nicht nur die Zieltonne. */
+  slideAll?: boolean;
+};
+
+/** Klappt der Deckel von Tonne `i`? */
+export function flapOf(spec: BinSlideSpec | undefined, i: number): LidFlap | undefined {
+  return spec && (spec.bin === i || spec.flapAll) ? spec.flap : undefined;
+}
+
+/** Fahrt der Tonne `i` (Zieltonne, oder alle mit `slideAll`). */
+export function slideOf(spec: BinSlideSpec | undefined, i: number): BinSlide | undefined {
+  if (!spec?.slide) return undefined;
+  if (spec.slideAll) return waveSlide(spec.slide, i);
+  return spec.bin === i ? spec.slide : undefined;
+}
+
+/** Physik-Tonnen aus den Öffnungen (gleitende Tonne mit Ruhelage). */
+function binColliders(openings: THREE.Vector3[], binSlide?: BinSlideSpec): BinCollider[] {
+  return openings.map((o, i) => {
+    const c: BinCollider = { x: o.x, z: o.z - 0.05, lid: 0 };
+    const flap = flapOf(binSlide, i);
+    if (flap) c.flap = flap;
+    const slide = slideOf(binSlide, i);
+    if (slide) Object.assign(c, { slide, baseX: o.x, baseZ: o.z - 0.05 });
+    return c;
+  });
+}
+const DOT_GEO = new THREE.SphereGeometry(1, 10, 8);
+/** Ziel-Ring am Ende der Vorschau: dort berührt der Wurf zuerst etwas. */
+const MARK_GEO = new THREE.RingGeometry(0.11, 0.17, 24);
+
+/** Flugbahn-Vorschau beim Halten (Zielwurf, Trickwürfe): genau die Bahn,
+ *  die das Loslassen jetzt auslösen würde (dieselbe Physik wie der Wurf,
+ *  inklusive Wind und Gewicht), bis zur ersten Berührung. Man sieht nur den Anfang (`share`) – das Ende
  *  schätzt man selbst. Liest bus.shotGuide, kein Neu-Rendern. */
 const GUIDE_DOTS = 16;
 /** Dunkler Rand um jeden Punkt: lesbar auf Himmel, Wand und Rasen. */
@@ -166,6 +229,7 @@ export const ShotGuideDots = memo(function ShotGuideDots({
   openingY,
   openings,
   props = NO_PROPS,
+  binSlide,
   bus,
   share,
   calm,
@@ -174,8 +238,10 @@ export const ShotGuideDots = memo(function ShotGuideDots({
   openingY: number;
   /** Öffnungen der Tonnen (für die Berührung mit Tonne/Deckel). */
   openings: THREE.Vector3[];
-  /** Reifen (Trickwürfe). */
+  /** Hindernisse (Trickwürfe). */
   props?: PropCollider[];
+  /** Gleitende Zieltonne (Trickwürfe). */
+  binSlide?: BinSlideSpec;
   bus: BusRef;
   /** Anteil der Bahn bis zur ersten Berührung, der zu sehen ist (0…1). */
   share: number;
@@ -184,6 +250,7 @@ export const ShotGuideDots = memo(function ShotGuideDots({
 }) {
   const dots = useRef<THREE.InstancedMesh>(null);
   const halos = useRef<THREE.InstancedMesh>(null);
+  const mark = useRef<THREE.Mesh>(null);
   const phase = useRef(0);
   const target = useMemo(() => new THREE.Vector3(), []);
   const tmp = useMemo(() => new THREE.Vector3(), []);
@@ -191,12 +258,28 @@ export const ShotGuideDots = memo(function ShotGuideDots({
   const m = useMemo(() => new THREE.Matrix4(), []);
   const q = useMemo(() => new THREE.Quaternion(), []);
   const s = useMemo(() => new THREE.Vector3(), []);
-  const colliders = useMemo<BinCollider[]>(
-    () => openings.map((o) => ({ x: o.x, z: o.z - 0.05, lid: 0 })),
-    [openings],
+  // Bahn als Punkte (1/60 s), einmal angelegt und wiederverwendet
+  const path = useMemo(() => Array.from({ length: TRACE_POINTS + 1 }, () => new THREE.Vector3()), []);
+  // Punkte in der gewählten Wurfspur-Farbe (Belohnungen): Farbpuffer gleich anlegen,
+  // sonst wird der Shader erst beim ersten Halten neu übersetzt (Ruckler)
+  const tint = useMemo(() => new THREE.Color(), []);
+  useLayoutEffect(() => {
+    const dot = dots.current;
+    if (!dot) return;
+    for (let i = 0; i < GUIDE_DOTS; i++) dot.setColorAt(i, WHITE);
+  }, []);
+  const colliders = useMemo(() => binColliders(openings, binSlide), [openings, binSlide]);
+  const moving = useMemo(
+    () =>
+      !!binSlide ||
+      props.some(
+        (p) =>
+          p.kind === "windmill" || (p.kind === "ring" && !!p.motion) || (p.kind === "trampoline" && !!p.slide),
+      ),
+    [props, binSlide],
   );
-  // Letzte Berechnung: nur neu rechnen, wenn sich der Zug ändert
-  const last = useRef({ x: NaN, z: NaN, time: 0 });
+  // Letzte Berechnung: nur neu rechnen, wenn sich der Wurf ändert
+  const last = useRef({ x: NaN, z: NaN, loft: 1, drift: 1, count: 0 });
   // Immer obenauf (depthTest aus): die Bahn verschwindet nie hinter einer Tonne
   const mat = useMemo(
     () => new THREE.MeshBasicMaterial({ color: "#FFFFFF", depthTest: false, depthWrite: false }),
@@ -221,42 +304,60 @@ export const ShotGuideDots = memo(function ShotGuideDots({
     [mat, haloMat],
   );
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     const dot = dots.current;
     const halo = halos.current;
     if (!dot || !halo) return;
     const guide = bus.current.shotGuide;
     dot.visible = halo.visible = !!guide;
+    if (mark.current) mark.current.visible = !!guide && share >= 1;
     if (!guide) return;
     // Punkte wandern Richtung Ziel (wie ein Lauflicht): zeigt die Flugrichtung
     if (!calm) phase.current = (phase.current + Math.min(delta, 0.05) * 1.5) % 1;
-    target.set(guide.x, openingY, guide.z);
-    lobVelocity(vel, start, target);
+    const loft = guide.loft ?? 1;
+    const drift = guide.drift ?? 1;
     const l = last.current;
-    // Neu rechnen, wenn sich der Wurf ändert – oder Reifen sich bewegen
-    if (guide.x !== l.x || guide.z !== l.z || props.some((p) => p.motion)) {
+    // Neu rechnen, wenn sich der Wurf ändert – oder Hindernisse sich bewegen
+    if (guide.x !== l.x || guide.z !== l.z || loft !== l.loft || drift !== l.drift || moving) {
+      target.set(guide.x, openingY, guide.z);
+      lobVelocity(vel, start, target, loft);
       colliders.forEach((c, k) => {
         c.lid = bus.current.lids[k] ?? 0;
       });
       l.x = guide.x;
       l.z = guide.z;
-      l.time = firstTouch(start, vel, colliders, props, bus.current.clock);
+      l.loft = loft;
+      l.drift = drift;
+      l.count = traceShot(start, vel, colliders, props, path, bus.current.clock, drift);
     }
-    const span = l.time * share;
+    // Sichtbarer Teil der Bahn (inklusive Wind) – zwischen den Punkten gemischt
+    const span = Math.max(l.count - 1, 1) * share;
     for (let i = 0; i < GUIDE_DOTS; i++) {
       const k = (i + phase.current) / GUIDE_DOTS;
-      ballisticPoint(tmp, start, vel, k * span);
+      const at = Math.min(k * span, l.count - 1);
+      const a = Math.floor(at);
+      tmp.lerpVectors(path[a], path[Math.min(a + 1, l.count - 1)], at - a);
       // Nach vorn kleiner; der erste wächst herein, der letzte schrumpft weg
       let size = 0.078 - k * 0.04;
       if (i === 0) size *= phase.current;
       if (i === GUIDE_DOTS - 1) size *= 1 - phase.current;
       m.compose(tmp, q, s.setScalar(size));
       dot.setMatrixAt(i, m);
+      // Weniger Bewegung: Spurfarben stehen still (kein Flackern/Wandern)
+      dot.setColorAt(i, trailColor(tint, bus.current.trail, k, calm ? 0 : state.clock.elapsedTime, i));
       m.compose(tmp, q, s.setScalar(size * GUIDE_HALO));
       halo.setMatrixAt(i, m);
     }
     dot.instanceMatrix.needsUpdate = true;
+    if (dot.instanceColor) dot.instanceColor.needsUpdate = true;
     halo.instanceMatrix.needsUpdate = true;
+    // Ganze Bahn (Trickwürfe): Ring genau dort, wo der Wurf zuerst aufkommt –
+    // so sieht man, ob er in die Öffnung, aufs Trampolin oder daneben geht
+    const end = mark.current;
+    if (end && share >= 1) {
+      end.position.copy(path[Math.max(l.count - 1, 0)]);
+      end.scale.setScalar(calm ? 1 : 1 + 0.12 * Math.sin(state.clock.elapsedTime * 6));
+    }
   });
 
   return (
@@ -275,6 +376,15 @@ export const ShotGuideDots = memo(function ShotGuideDots({
         renderOrder={11}
         visible={false}
       />
+      <mesh
+        ref={mark}
+        geometry={MARK_GEO}
+        material={mat}
+        rotation={[-Math.PI / 2, 0, 0]}
+        frustumCulled={false}
+        renderOrder={12}
+        visible={false}
+      />
     </>
   );
 });
@@ -287,12 +397,19 @@ export const AimGuide = memo(function AimGuide({
 }: {
   start: THREE.Vector3;
   openings: THREE.Vector3[];
-  /** Punktfarbe pro Tonne. */
+  /** Punktfarbe pro Tonne (Wurfspur „Standard“). */
   colors: string[];
   bus: BusRef;
 }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const phase = useRef(0);
+  const tint = useMemo(() => new THREE.Color(), []);
+  // Farbpuffer gleich anlegen (sonst Shader-Neuübersetzung beim ersten Zielen)
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    for (let i = 0; i < DOTS; i++) mesh.setColorAt(i, WHITE);
+  }, []);
   const tmp = useMemo(() => new THREE.Vector3(), []);
   const m = useMemo(() => new THREE.Matrix4(), []);
   const q = useMemo(() => new THREE.Quaternion(), []);
@@ -303,14 +420,16 @@ export const AimGuide = memo(function AimGuide({
   );
   useEffect(() => () => mat.dispose(), [mat]);
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     const mesh = ref.current;
     if (!mesh) return;
     const aimIndex = bus.current.aim;
     const target = aimIndex !== null ? openings[aimIndex] : undefined;
     mesh.visible = !!target;
     if (!target || aimIndex === null) return;
-    mat.color.set(colors[aimIndex] ?? "#FFFFFF");
+    // Wurfspur „Standard“: Farbe der angepeilten Tonne – sonst die gewählte Spur
+    const trail = bus.current.trail;
+    mat.color.set(trail === "standard" ? (colors[aimIndex] ?? "#FFFFFF") : "#FFFFFF");
     phase.current = (phase.current + delta * 1.6) % 1;
     const arc = arcFor(start, target);
 
@@ -320,8 +439,10 @@ export const AimGuide = memo(function AimGuide({
       s.setScalar(0.075 - t * 0.035);
       m.compose(tmp, q, s);
       mesh.setMatrixAt(i, m);
+      mesh.setColorAt(i, trail === "standard" ? WHITE : trailColor(tint, trail, t, state.clock.elapsedTime, i));
     }
     mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   });
 
   return (
@@ -343,7 +464,76 @@ const TRAIL = 10;
 /** Gleichzeitig sichtbare Würfe. Ein Fehlwurf (Abprallen) belegt seinen
  *  Platz ~1,5 s – 10 Plätze reichen auch für sehr schnelles Werfen. */
 const SLOTS = 10;
+
+/** Ghost-Rennen: ein gemeinsames, halb durchsichtiges Material für alle
+ *  Ghost-Würfe (einmal beim Abwurf gesetzt – die Vorlage bleibt unberührt). */
+const GHOST_MAT = new THREE.MeshLambertMaterial({
+  color: "#D6ECFF",
+  emissive: "#4DA3FF",
+  emissiveIntensity: 0.35,
+  transparent: true,
+  opacity: 0.5,
+  depthWrite: false,
+});
 const TRAIL_GEO = new THREE.SphereGeometry(1, 8, 6);
+const WHITE = new THREE.Color("#FFFFFF");
+const KONFETTI = ["#FF5A5F", "#FFD54A", "#3DDC97", "#4D9DE0", "#B57EDC"].map((c) => new THREE.Color(c));
+const KOMET_TAIL = new THREE.Color("#5AA9FF");
+const LAUB = ["#E8772E", "#C94A2A", "#F2B134", "#9C5B2E"].map((c) => new THREE.Color(c));
+const STERNENSTAUB = new THREE.Color("#5B4BC4");
+const LAVA_DARK = new THREE.Color("#7A1408");
+const LAVA_HOT = new THREE.Color("#FFB000");
+
+/** Farbe eines Spur-Punkts: `k` = 0 (Ende) … 1 (Kopf), `t` = Zeit (s),
+ *  `i` = Nummer des Punkts. */
+function trailColor(out: THREE.Color, style: TrailId | "fire" | "glow", k: number, t: number, i: number) {
+  switch (style) {
+    case "fire":
+      return out.setHSL(0.05 + k * 0.06, 1, 0.55);
+    case "glow":
+    case "gold":
+      return out.setHSL(0.13, 1, 0.5 + k * 0.25);
+    case "komet":
+      return out.copy(KOMET_TAIL).lerp(WHITE, k);
+    case "regenbogen":
+      return out.setHSL((k * 0.7 + t * 0.6) % 1, 0.9, 0.6);
+    case "konfetti":
+      return out.copy(KONFETTI[(i + Math.floor(t * 6)) % KONFETTI.length]);
+    case "polarlicht":
+      return out.setHSL(0.42 + 0.33 * k + 0.04 * Math.sin(t * 3 + k * 6), 0.85, 0.6);
+    case "herbstlaub":
+      return out.copy(LAUB[i % LAUB.length]);
+    case "seifenblasen":
+      // Schillernd hell: Farbton wandert sanft zwischen Türkis und Rosa
+      return out.setHSL(0.47 + 0.45 * (0.5 + 0.5 * Math.sin(t * 2 + i * 0.9)), 0.75, 0.72);
+    case "funken":
+      // Flackern zwischen Weiß und Gelb-Orange
+      return out.setHSL(0.1 + 0.04 * k, 1, 0.55 + 0.35 * (0.5 + 0.5 * Math.sin(t * 8 + i * 2.3)));
+    case "sternenstaub":
+      // Dunkles Violett, jeder dritte Punkt funkelt weiß
+      return i % 3 === 0 ? out.copy(WHITE) : out.copy(STERNENSTAUB).lerp(WHITE, k * 0.4);
+    case "smaragd":
+      // Grün schimmernd, zum Kopf hin heller
+      return out.setHSL(0.38 + 0.03 * Math.sin(t * 4 + i), 0.85, 0.35 + 0.35 * k);
+    case "lava":
+      // Glühend: dunkles Rot am Ende, flackerndes Gelb-Orange am Kopf
+      return out.copy(LAVA_DARK).lerp(LAVA_HOT, Math.min(1, k * (0.8 + 0.3 * Math.sin(t * 10 + i * 1.7))));
+    case "diamant":
+      // Funkelnd: abwechselnd Weiß und eisiges Hellblau
+      return i % 2 === 0 ? out.copy(WHITE) : out.setHSL(0.53, 0.8, 0.72 + 0.18 * Math.sin(t * 6 + i));
+    case "ozean":
+      // Wellen: Blau, das sanft zwischen Tief- und Türkisblau wogt
+      return out.setHSL(0.55 + 0.05 * Math.sin(t * 3 + i * 0.7), 0.85, 0.35 + 0.35 * k);
+    case "kirschbluete":
+      // Blütenblätter: abwechselnd Zartrosa und kräftiges Rosa
+      return i % 2 === 0 ? out.setHSL(0.94, 0.7, 0.85) : out.setHSL(0.95, 0.75, 0.62 + 0.1 * k);
+    case "neon":
+      // Leuchtreklame: hart abwechselnd Pink und Cyan, leicht flackernd
+      return out.setHSL(i % 2 === 0 ? 0.86 : 0.5, 1, 0.55 + 0.08 * Math.sin(t * 12 + i));
+    default:
+      return out.copy(WHITE);
+  }
+}
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** physics = Zielwurf: echte Wurf-Physik (game/physics.ts) statt fester Bahn. */
@@ -362,6 +552,8 @@ type Slot = {
   trail: THREE.Vector3[];
   head: number;
   trailShown: boolean;
+  /** Spur dieses Wurfs: gewählte Belohnung – oder Feuer/Gold als Rückmeldung. */
+  style: TrailId | "fire" | "glow";
   model: THREE.Object3D | null;
   target: THREE.Vector3;
   arc: number;
@@ -389,6 +581,7 @@ function createSlot(): Slot {
     trail: Array.from({ length: TRAIL }, () => new THREE.Vector3()),
     head: 0,
     trailShown: false,
+    style: "standard",
     model: null,
     target: new THREE.Vector3(),
     arc: 1,
@@ -408,6 +601,7 @@ export const ThrowLayer = memo(function ThrowLayer({
   endScale,
   openings,
   props = NO_PROPS,
+  binSlide,
 }: {
   bus: BusRef;
   fx: FxRef;
@@ -417,6 +611,8 @@ export const ThrowLayer = memo(function ThrowLayer({
   openings: THREE.Vector3[];
   /** Hindernisse (Trickwürfe) für die Physik. */
   props?: PropCollider[];
+  /** Gleitende Zieltonne (Trickwürfe). */
+  binSlide?: BinSlideSpec;
 }) {
   const groups = useRef<(THREE.Group | null)[]>([]);
   const trails = useRef<(THREE.InstancedMesh | null)[]>([]);
@@ -439,10 +635,8 @@ export const ThrowLayer = memo(function ThrowLayer({
   const m = useMemo(() => new THREE.Matrix4(), []);
   const q = useMemo(() => new THREE.Quaternion(), []);
   const sv = useMemo(() => new THREE.Vector3(), []);
-  const colliders = useMemo<BinCollider[]>(
-    () => openings.map((o) => ({ x: o.x, z: o.z - 0.05, lid: 0 })),
-    [openings],
-  );
+  const tint = useMemo(() => new THREE.Color(), []);
+  const colliders = useMemo(() => binColliders(openings, binSlide), [openings, binSlide]);
   const events = useMemo<BallEvent[]>(() => [], []);
   const vel = useMemo(() => new THREE.Vector3(), []);
   // Markierung „letzter Wurf“ (Zielwurf, nach einem Fehlwurf)
@@ -466,7 +660,11 @@ export const ThrowLayer = memo(function ThrowLayer({
   useLayoutEffect(() => {
     trails.current.forEach((mesh) => {
       if (!mesh) return;
-      for (let i = 0; i < TRAIL; i++) mesh.setMatrixAt(i, ZERO);
+      for (let i = 0; i < TRAIL; i++) {
+        mesh.setMatrixAt(i, ZERO);
+        // Farbe je Punkt (Wurfspuren): Puffer einmal anlegen
+        mesh.setColorAt(i, WHITE);
+      }
       mesh.instanceMatrix.needsUpdate = true;
     });
   }, []);
@@ -518,6 +716,10 @@ export const ThrowLayer = memo(function ThrowLayer({
     const s = slots[i];
     if (s.model) g.remove(s.model);
     s.model = cloneModel(spec.item.name);
+    if (spec.ghost)
+      s.model.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = GHOST_MAT;
+      });
     g.add(s.model);
 
     s.active = true;
@@ -531,15 +733,18 @@ export const ThrowLayer = memo(function ThrowLayer({
     else s.target.copy(openings[spec.binIndex] ?? start);
     // Kräftiger Wisch → flacherer Bogen (feste Bahn der klassischen Modi)
     s.arc = throwArc(start, s.target, spec.power ?? 1);
-    s.trail.forEach((v) => v.copy(start));
+    // Test-Level: Abwurf am Finger statt am festen Startpunkt
+    const origin = spec.from ? new THREE.Vector3(spec.from.x, spec.from.y, spec.from.z) : start;
+    s.trail.forEach((v) => v.copy(origin));
     s.head = 0;
     s.trailShown = true;
     const trail = trails.current[i];
     if (trail) trail.visible = true;
-    // Gold = Perfekt/Fieber, Orange = „On Fire“ (Serie im Zielwurf)
-    trailMats[i].color.set(spec.fire ? "#FF8A2B" : spec.glow ? "#FFD54A" : "#FFFFFF");
+    // Orange = „On Fire“ (Serie im Zielwurf), Gold = Perfekt/Fieber – sonst die
+    // gewählte Wurfspur (Belohnungen)
+    s.style = spec.ghost ? "standard" : spec.fire ? "fire" : spec.glow ? "glow" : bus.current.trail;
 
-    g.position.copy(start);
+    g.position.copy(origin);
     g.scale.setScalar(startScale);
     g.rotation.set(0, 0, 0);
     g.visible = true;
@@ -552,8 +757,11 @@ export const ThrowLayer = memo(function ThrowLayer({
     if (spec.free) {
       // Zielwurf/Trickwürfe: echter Wurf ab dem Loslassen – genau die Bahn der
       // Vorschau, dieselbe Rechnung wie in den Tests (game/physics.ts)
-      s.flightT = lobVelocity(vel, start, s.target);
-      s.ball = freshBall(start, vel, bus.current.clock);
+      // Gewicht: schwer = flacher, leicht = höher und windanfällig
+      s.flightT = lobVelocity(vel, origin, s.target, spec.feel?.loft ?? 1);
+      s.ball = freshBall(origin, vel, bus.current.clock, spec.feel?.drift ?? 1);
+      // Drall: biegt bis zum Ziel um bis zu CURVE_REACH zur Seite ab
+      if (spec.curve) s.ball.curve = (spec.curve * 2 * CURVE_REACH) / (s.flightT * s.flightT);
       s.phase = "physics";
     }
 
@@ -585,6 +793,7 @@ export const ThrowLayer = memo(function ThrowLayer({
     );
     // Drehen passend zur Bewegung (rollt am Boden in Laufrichtung)
     g.rotation.x += (ball.v.z * 2.5 + 2) * delta;
+    if (spec.curve) g.rotation.y -= spec.curve * 18 * delta;
     g.rotation.z -= ball.v.x * 2.5 * delta;
     if (s.counted && s.age >= s.flightT) {
       s.counted = false;
@@ -617,8 +826,20 @@ export const ThrowLayer = memo(function ThrowLayer({
           const loud = Math.min(e.speed / 6, 0.9);
           const pitch = 0.85 + Math.min(e.speed / 12, 0.35);
           if (e.part === "lid") sfx("lid", { volume: loud, rate: pitch });
-          else if (e.part === "ground") sfx("land", { volume: loud * 0.6, rate: 1.25 });
+          else if (e.part === "ground") sfxMaterial(itemMaterial(spec.item), { volume: loud * 0.6 });
           else if (e.part === "ring") sfx("rim", { volume: loud, rate: pitch * 1.25 });
+          else if (e.part === "blade") sfx("lid", { volume: loud, rate: pitch * 0.7 });
+          else if (e.part === "sign") sfx("lid", { volume: loud, rate: pitch * 1.1 });
+          // Torwand: dumpfer Holz-Ton
+          else if (e.part === "board") sfx("lid", { volume: loud, rate: pitch * 0.8 });
+          else if (e.part === "lamp") sfx("rim", { volume: loud, rate: pitch * 0.7 });
+          // Bauzaun: Gitter scheppert tief
+          else if (e.part === "fence") sfx("rim", { volume: loud, rate: pitch * 0.55 });
+          // Trampolin: federndes „Boing“ (tiefer Holz-Ton, dann hell)
+          else if (e.part === "trampoline") {
+            sfx("lid", { volume: loud, rate: 0.6 });
+            sfx("note5", { volume: 0.5, rate: 1 });
+          }
           else sfx("rim", { volume: loud, rate: e.part === "wall" ? pitch * 0.8 : pitch });
         }
         if (e.prop !== undefined && e.speed > 1.5)
@@ -763,7 +984,14 @@ export const ThrowLayer = memo(function ThrowLayer({
       } else if (s.phase === "sink") {
         s.p = Math.min(s.p + delta / 0.22, 1);
         g.position.set(s.target.x, s.target.y - s.p * 0.6, s.target.z);
-        g.scale.setScalar(endScale * (1 - s.p * 0.85));
+        const sunk = endScale * (1 - s.p * 0.85);
+        if (!fx.current.calm && itemMaterial(s.spec.item) === "metall") {
+          // Metall (Dose, Alufolie …) wird beim Einwurf kurz zusammengedrückt: breiter und flacher
+          const squash = Math.sin(Math.min(s.p * 2, 1) * Math.PI);
+          g.scale.set(sunk * (1 + 0.3 * squash), sunk * (1 - 0.5 * squash), sunk * (1 + 0.3 * squash));
+        } else {
+          g.scale.setScalar(sunk);
+        }
         g.rotation.y += delta * 4;
         if (s.p >= 1) s.phase = "fade";
       } else if (s.phase === "bounce") {
@@ -809,14 +1037,16 @@ export const ThrowLayer = memo(function ThrowLayer({
       }
       s.trail[s.head].copy(g.position);
       s.head = (s.head + 1) % TRAIL;
-      const glow = s.spec.glow || !!s.spec.fire;
+      const big = s.style === "fire" || s.style === "glow" || s.style === "komet";
       for (let k = 0; k < TRAIL; k++) {
         const idx = (s.head + k) % TRAIL;
-        sv.setScalar(0.03 + (k / TRAIL) * (glow ? 0.09 : 0.06));
+        sv.setScalar(0.03 + (k / TRAIL) * (big ? 0.09 : 0.06));
         m.compose(s.trail[idx], q, sv);
         mesh.setMatrixAt(k, m);
+        mesh.setColorAt(k, trailColor(tint, s.style, k / TRAIL, fx.current.calm ? 0 : now, k));
       }
       mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
     if (__DEV__) {
       const ms = performance.now() - started;

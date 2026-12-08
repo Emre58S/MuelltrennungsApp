@@ -46,12 +46,27 @@ export function aimFromDrag(
   return { binIndex: best, perfect: bestDiff <= perfectTolerance };
 }
 
-/* ── Zielwurf: zurückziehen, Flugbahn sehen, loslassen ────── */
+/* ── Zielwurf und Trickwürfe: werfen wie beim Basketball ───── */
+//
+// Zwei Arten, die man nicht umschalten muss:
+//  - schnell wischen: normaler Wurf, der SCHWUNG (Tempo und Länge des
+//    Wischs) bestimmt die Weite; der „richtige“ Schwung lernt vom Spieler
+//    (siehe adaptiveIdeal)
+//  - länger halten: Flugbahn-Vorschau erscheint, die WISCHLÄNGE bestimmt
+//    die Weite – genau planbar
 
-/** Ab dieser Zuglänge (px) wird gezielt; kürzer = abbrechen. */
+/** Ab dieser Wischlänge (px) zählt ein Wurf; kürzer = abbrechen. */
 const MIN_PULL = 18;
-/** Zuglänge für volle Kraft als Anteil der Bildschirmhöhe. */
-export const FULL_PULL_SHARE = 0.24;
+/** Wischlänge für volle Kraft als Anteil der Bildschirmhöhe (Halten-Modus). */
+export const FULL_SWIPE_SHARE = 0.24;
+/** Normaler Wisch: so schnell (px/s) und so lang (px) – Schwung 1. */
+export const IDEAL_FLICK = 1500;
+const FLICK_LENGTH = 120;
+/** Wie stark der Schwung die Weite ändert (logarithmisch: sehr kräftige
+ *  Wische fliegen weiter, aber nicht maßlos – Tempo allein schwankt stark). */
+const FLICK_SLOPE = 0.4;
+/** So viele der letzten schnellen Würfe bestimmen das „richtige“ Tempo. */
+export const LEARN_WINDOW = 8;
 /** Kraft (0…1), bei der ein Wurf genau in den Tonnen landet. */
 export const SWEET_STRENGTH = 0.7;
 /** Schwächster Wurf landet so weit vor den Tonnen (Welt-Einheiten). */
@@ -63,7 +78,7 @@ const LONG_RANGE = 2.2;
 const NEAR_CURVE = 1.0;
 const FAR_CURVE = 1.0;
 
-/** Zuglänge (px) → Kraft 0…1. `full` = Zuglänge für volle Kraft. */
+/** Wischlänge (px) → Kraft 0…1. `full` = Länge für volle Kraft. */
 export function pullStrength(length: number, full: number): number {
   return Math.min(Math.max((length - MIN_PULL) / (full - MIN_PULL), 0), 1);
 }
@@ -77,6 +92,38 @@ export function throwDepth(strength: number): number {
   if (s <= SWEET_STRENGTH)
     return SHORT_RANGE * Math.pow((SWEET_STRENGTH - s) / SWEET_STRENGTH, NEAR_CURVE);
   return -LONG_RANGE * Math.pow((s - SWEET_STRENGTH) / (1 - SWEET_STRENGTH), FAR_CURVE);
+}
+
+/**
+ * Schwung eines Wischs (1 = normal): Tempo UND Länge zählen, je zur Hälfte
+ * (geometrisches Mittel). Tempo allein schwankt beim selben gefühlten Wurf
+ * um das Doppelte – zusammen mit der Länge ist es deutlich verlässlicher.
+ */
+export function flickPower(dx: number, dy: number, vy: number): number {
+  const speed = Math.max(-vy, 0) / IDEAL_FLICK;
+  const length = Math.max(Math.hypot(dx, dy), 1) / FLICK_LENGTH;
+  return Math.sqrt(speed * length);
+}
+
+/** Schwung → Kraft 0…1; beim gelernten Schwung genau SWEET_STRENGTH (in die Tonne). */
+export function flickStrength(power: number, ideal = 1): number {
+  if (power <= 0) return 0;
+  return Math.min(Math.max(SWEET_STRENGTH + Math.log(power / ideal) * FLICK_SLOPE, 0), 1);
+}
+
+/**
+ * Der „richtige“ Schwung lernt vom Spieler: Median der letzten schnellen
+ * Würfe. Bis 5 Würfe zählt der Standard (1) mit – ein einzelner Ausreißer
+ * verstellt nichts, wer aber dreimal ähnlich wirft, wird erkannt.
+ * Begrenzt auf 0,6–1,6.
+ */
+export function adaptiveIdeal(history: number[]): number {
+  const recent = history.slice(-LEARN_WINDOW).filter((v) => v > 0);
+  const list = [...recent, ...Array<number>(Math.max(0, 5 - recent.length)).fill(1)];
+  const sorted = list.sort((x, y) => x - y);
+  const mid = sorted.length >> 1;
+  const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return Math.min(Math.max(median, 0.6), 1.6);
 }
 
 /** Unsichtbare Hilfe nach Pech: 0 = keine … 1 = volle, ab 2 Fehlwürfen in Folge. */
@@ -106,7 +153,7 @@ export type FreeShot = {
   /** Daneben, aber knapp: prallt vom Rand dieser Tonne ab. */
   rimIndex: number | null;
   perfect: boolean;
-  /** Kraft 0…1 (aus der Zuglänge). */
+  /** Kraft 0…1 (aus Wischlänge oder -tempo). */
   strength: number;
 };
 
@@ -120,27 +167,15 @@ function angleToX(angle: number, binAngles: number[], binXs: number[]): number {
   return binXs[i] + k * (binXs[i + 1] - binXs[i]);
 }
 
-/**
- * Wie bei Dunk Shot oder Angry Birds: Finger nach unten ziehen (Schleuder),
- * geworfen wird in die Gegenrichtung. Die RICHTUNG bestimmt, wo seitlich der
- * Wurf ankommt, die ZUGLÄNGE, wie weit er fliegt – die Szene zeigt dabei die
- * Flugbahn. `full` = Zuglänge (px) für volle Kraft, `assist` = Hilfe nach Pech
- * (missAssist). Null = zu wenig oder nach oben gezogen.
- */
-export function pullShot(
-  dx: number,
-  dy: number,
-  full: number,
+/** Richtung (Grad) + Kraft → Landestelle und Vorhersage. */
+function shotFrom(
+  angle: number,
+  strength: number,
   binAngles: number[],
   binXs: number[],
-  opts: { assist?: number } = {},
-): FreeShot | null {
-  const length = Math.hypot(dx, dy);
-  if (dy < MIN_PULL * 0.6 || length < MIN_PULL) return null;
-  const assist = opts.assist ?? 0;
-  const angle = (Math.atan2(-dx, dy) * 180) / Math.PI;
+  assist: number,
+): FreeShot {
   const rawX = angleToX(angle, binAngles, binXs);
-  const strength = pullStrength(length, full);
   // Pech-Hilfe macht den Weiten-Bereich der Tonne etwas größer
   const depth = throwDepth(strength) * (1 - 0.35 * assist);
 
@@ -163,6 +198,49 @@ export function pullShot(
     perfect: inside && ox < 0.12 && oz < 0.12,
     strength,
   };
+}
+
+/** Wurfrichtung (Grad, 0 = gerade nach oben) eines Wischs – null, wenn er
+ *  zu kurz ist oder nicht nach oben geht. */
+function swipeAngle(dx: number, dy: number): number | null {
+  if (-dy < MIN_PULL * 0.6 || Math.hypot(dx, dy) < MIN_PULL) return null;
+  return (Math.atan2(dx, -dy) * 180) / Math.PI;
+}
+
+/**
+ * Halten-Modus: Wischlänge = Weite (gleichmäßig, mit Vorschau planbar), die
+ * Richtung bestimmt die Seite. `full` = Länge (px) für volle Kraft,
+ * `assist` = Hilfe nach Pech (missAssist).
+ */
+export function swipeShot(
+  dx: number,
+  dy: number,
+  full: number,
+  binAngles: number[],
+  binXs: number[],
+  opts: { assist?: number } = {},
+): FreeShot | null {
+  const angle = swipeAngle(dx, dy);
+  if (angle === null) return null;
+  return shotFrom(angle, pullStrength(Math.hypot(dx, dy), full), binAngles, binXs, opts.assist ?? 0);
+}
+
+/**
+ * Schneller Wurf: der Schwung (flickPower aus Tempo `vy` und Länge) bestimmt
+ * die Weite, `ideal` = gelernter Schwung (adaptiveIdeal). Richtung wie oben.
+ */
+export function flickShot(
+  dx: number,
+  dy: number,
+  vy: number,
+  binAngles: number[],
+  binXs: number[],
+  opts: { ideal?: number; assist?: number } = {},
+): FreeShot | null {
+  const angle = swipeAngle(dx, dy);
+  if (angle === null) return null;
+  const strength = flickStrength(flickPower(dx, dy, vy), opts.ideal);
+  return shotFrom(angle, strength, binAngles, binXs, opts.assist ?? 0);
 }
 
 /* ── Zielwurf: Trickwürfe und Endspurt ───────────────────── */
@@ -221,6 +299,23 @@ export function getMultiplier(streak: number): number {
   let m = 1;
   for (const tier of STREAK_TIERS) if (streak >= tier.min) m = tier.multiplier;
   return m;
+}
+
+/** Ab dieser Serie lohnt sich ein „Combo weg“-Hinweis beim Fehlwurf. */
+export const COMBO_MIN = 3;
+
+/**
+ * Combo-Fortschritt für die Anzeige: aktueller Multiplikator, der nächste
+ * (oder null ganz oben) und wie weit es bis dahin ist (0…1). Ganz oben füllt
+ * sich der Balken bis zum nächsten Fieber.
+ */
+export function comboProgress(streak: number): { multiplier: number; next: number | null; progress: number } {
+  const multiplier = getMultiplier(streak);
+  const i = STREAK_TIERS.findIndex((tier) => tier.min > streak);
+  if (i === -1) return { multiplier, next: null, progress: (streak % FEVER_EVERY) / FEVER_EVERY };
+  const from = STREAK_TIERS[i - 1].min;
+  const to = STREAK_TIERS[i].min;
+  return { multiplier, next: STREAK_TIERS[i].multiplier, progress: (streak - from) / (to - from) };
 }
 
 /** Fieber: alle 10 Treffer in Folge für einige Sekunden doppelte Punkte. */
@@ -373,7 +468,7 @@ export function recentLimit(poolSize: number) {
 
 export const DAILY_COUNT = 10;
 
-function hashString(text: string): number {
+export function hashString(text: string): number {
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);

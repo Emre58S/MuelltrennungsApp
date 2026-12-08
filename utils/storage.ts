@@ -2,14 +2,31 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 // ── Storage Keys ──────────────────────────────────────────────────────
+import { type CampaignStars, freePlayBins, getStation, headStartStars, withStars } from "@/game/campaign";
+import {
+  addMissionCounts,
+  EMPTY_COUNTS,
+  MISSION_XP,
+  type MissionCounts,
+  type MissionDay,
+  missionDayFor,
+} from "@/game/missions";
+import { type BinKey } from "@/constants/theme";
+import { migrateItemStats } from "@/game/item-stats-migration";
+import { CHEST_XP, chestReward, type TrailReward } from "@/game/rewards";
+import { goldCount } from "@/game/mastery";
+import { type FlameStatus, flameState, nextStreak } from "@/utils/streak";
+
 export const StorageKeys = {
   SOUND_ENABLED: "muell_sound_enabled",
+  MUSIC_ENABLED: "muell_music_enabled",
   HIGHSCORE_RUNDEN: "muell_highscore_runden",
   HIGHSCORE_ZEIT: "muell_highscore_zeit",
   HIGHSCORE_ENDLOS: "muell_highscore_endlos",
   HIGHSCORE_ZIELWURF: "muell_highscore_zielwurf",
   STREAK_COUNT: "muell_streak_count",
   STREAK_LAST_DATE: "muell_streak_last_date",
+  STREAK_RESCUE: "muell_streak_rescue",
   TOTAL_XP: "muell_total_xp",
   LEVEL: "muell_level",
   TOTAL_CORRECT: "muell_total_correct",
@@ -20,10 +37,40 @@ export const StorageKeys = {
   LANGUAGE: "muell_language",
   LAST_MODE: "muell_last_mode",
   MODE_STATS: "muell_mode_stats",
-  TRICK_STARS: "muell_trick_stars",
+  // v2: neue Level-Reihe und Sterne mit Bonus-Ziel (alte Sterne passen nicht mehr)
+  TRICK_STARS: "muell_trick_stars_v2",
+  TRICK_DAILY: "muell_trick_daily",
+  SEEN_TIPS: "muell_seen_tips",
+  TRAIL: "muell_trail",
+  BIN_SKIN: "muell_bin_skin",
+  PLAYER_ID: "muell_player_id",
+  PLAYER_NAME: "muell_player_name",
+  PENDING_SCORES: "muell_pending_scores",
   REDUCE_MOTION: "muell_reduce_motion",
+  LEARN_REASON: "muell_learn_reason",
   ITEM_STATS: "muell_item_stats",
   DAILY_RESULT: "muell_daily_result",
+  /** Schnell-Duell schon einmal geöffnet (sonst „Neu“-Punkt im Menü). */
+  SEEN_DUEL: "muell_seen_duel",
+  /** Neues Menü (untere Leiste, app/bereiche.tsx) statt der Menü-Tonnen – Test. */
+  /** Ghost-Rennen: bester Lauf von heute (game/ghost.ts). */
+  GHOST_BEST: "muell_ghost_best",
+  SPRINT_BEST: "muell_sprint_best",
+  SURVIVAL_BEST: "muell_survival_best",
+  /** Kampagne: Sterne je Station (game/campaign.ts). */
+  CAMPAIGN_STARS: "muell_campaign_stars",
+  /** Kampagne: Vorsprung nach Level schon vergeben (einmalig, „1“). */
+  CAMPAIGN_HEAD_START: "muell_campaign_head_start",
+  /** Tagesmissionen von heute mit Fortschritt (game/missions.ts). */
+  MISSIONS: "muell_missions",
+  /** Truhen: verdient (alle 3 Missionen eines Tages) und geöffnet. */
+  CHESTS_EARNED: "muell_chests_earned",
+  CHESTS_OPENED: "muell_chests_opened",
+  /** Tag, an dem der Hinweis „Flamme gerettet“ schon gezeigt wurde. */
+  FLAME_RESCUE_SEEN: "muell_flame_rescue_seen",
+  /** Parcours-Runde: beste Punkte je Parcours (eigener Schlüssel, nicht die Trick-Sterne). */
+  PARCOURS_BEST: "muell_parcours_best",
+  PARCOURS_TODAY: "muell_parcours_today",
 } as const;
 
 type StorageKey = (typeof StorageKeys)[keyof typeof StorageKeys];
@@ -85,6 +132,33 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   const run = writeQueue.then(task);
   writeQueue = run.catch(() => undefined);
   return run;
+}
+
+// ── Zurücksetzen ──────────────────────────────────────────────────────
+
+/** Bleiben beim Zurücksetzen: Einstellungen, gesehene Hinweise und das
+ *  Online-Profil (das löscht „Online-Daten löschen“). Alles andere ist
+ *  Spielfortschritt – neue Schlüssel werden also automatisch mitgelöscht. */
+const KEEP_ON_RESET: readonly StorageKey[] = [
+  StorageKeys.SOUND_ENABLED,
+  StorageKeys.MUSIC_ENABLED,
+  StorageKeys.THEME_MODE,
+  StorageKeys.LANGUAGE,
+  StorageKeys.REDUCE_MOTION,
+  StorageKeys.LEARN_REASON,
+  StorageKeys.LAST_MODE,
+  StorageKeys.HAS_SEEN_TUTORIAL,
+  StorageKeys.SEEN_TIPS,
+  StorageKeys.SEEN_DUEL,
+  StorageKeys.USER_NAME,
+  StorageKeys.PLAYER_ID,
+  StorageKeys.PLAYER_NAME,
+];
+
+export async function resetProgress(): Promise<void> {
+  // Erst offene Würfe schreiben, sonst tauchen sie nach dem Löschen wieder auf.
+  await flushThrowRecords();
+  await enqueue(() => removeItems(Object.values(StorageKeys).filter((k) => !KEEP_ON_RESET.includes(k))));
 }
 
 // ── Highscore Helpers ─────────────────────────────────────────────────
@@ -196,46 +270,51 @@ export function recordRound(
   });
 }
 
-// ── Streak Helpers ────────────────────────────────────────────────────
+// ── Streak Helpers (Tages-Flamme, Logik in utils/streak.ts) ──────────
 export async function getStreakData(): Promise<{
   count: number;
   lastDate: string | null;
+  lastRescue: string | null;
 }> {
-  const [count, lastDate] = await Promise.all([
+  const [count, lastDate, lastRescue] = await Promise.all([
     getNumber(StorageKeys.STREAK_COUNT),
     getItem(StorageKeys.STREAK_LAST_DATE),
+    getItem(StorageKeys.STREAK_RESCUE),
   ]);
-  return { count, lastDate };
+  return { count, lastDate, lastRescue };
 }
 
-/** Streak für die Anzeige: 0, wenn weder heute noch gestern gespielt wurde. */
-export async function getActiveStreak(): Promise<number> {
-  const { count, lastDate } = await getStreakData();
-  const today = new Date().toISOString().split("T")[0];
-  const yesterday = new Date(Date.now() - 86400000).toISOString().split("T")[0];
-  return lastDate === today || lastDate === yesterday ? count : 0;
+/** „Flamme gerettet“ nur einmal zeigen: true beim ersten Abruf des Tages (merkt ihn sich). */
+export function takeRescueNotice(): Promise<boolean> {
+  return enqueue(async () => {
+    const today = todayKey();
+    if ((await getItem(StorageKeys.FLAME_RESCUE_SEEN)) === today) return false;
+    await setItem(StorageKeys.FLAME_RESCUE_SEEN, today);
+    return true;
+  });
+}
+
+/** Flamme für die Anzeige: Tage in Folge und ob sie heute gerettet wurde/werden kann. */
+export async function getFlame(): Promise<{ count: number; status: FlameStatus }> {
+  return flameState(await getStreakData(), todayKey());
 }
 
 export async function updateStreak(): Promise<{
   newCount: number;
   isNewDay: boolean;
 }> {
-  const today = new Date().toISOString().split("T")[0];
-  const { count, lastDate } = await getStreakData();
-
-  if (lastDate === today) {
-    return { newCount: count, isNewDay: false };
-  }
-
-  const yesterday = new Date(Date.now() - 86400000).toISOString().split("T")[0];
-  const newCount = lastDate === yesterday ? count + 1 : 1;
+  const today = todayKey();
+  const old = await getStreakData();
+  const next = nextStreak(old, today);
+  if (next.lastDate === old.lastDate) return { newCount: next.count, isNewDay: false };
 
   await Promise.all([
-    setNumber(StorageKeys.STREAK_COUNT, newCount),
+    setNumber(StorageKeys.STREAK_COUNT, next.count),
     setItem(StorageKeys.STREAK_LAST_DATE, today),
+    next.rescued ? setItem(StorageKeys.STREAK_RESCUE, today) : Promise.resolve(),
   ]);
 
-  return { newCount, isNewDay: true };
+  return { newCount: next.count, isNewDay: true };
 }
 
 // ── XP / Level Helpers ────────────────────────────────────────────────
@@ -318,9 +397,25 @@ export function getLevelTitle(level: number): string {
 
 const pendingThrows = { played: 0, correct: 0, xp: 0 };
 const pendingItems = new Map<string, { correct: number; wrong: number }>();
+/** Fortschritt der Tagesmissionen seit dem letzten Speichern. */
+let pendingMissions: MissionCounts = { ...EMPTY_COUNTS, bins: {} };
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
-export function queueThrowRecord(params: { correct: boolean; xp: number; item?: string }) {
+export function queueThrowRecord(params: {
+  correct: boolean;
+  xp: number;
+  item?: string;
+  /** Tonne des Gegenstands (für die Tagesmissionen). */
+  bin?: BinKey;
+  /** Serie nach diesem Wurf. */
+  streak?: number;
+}) {
+  if (params.correct) {
+    const m = pendingMissions;
+    m.correct += 1;
+    if (params.bin) m.bins[params.bin] = (m.bins[params.bin] ?? 0) + 1;
+    m.maxStreak = Math.max(m.maxStreak, params.streak ?? 0);
+  }
   if (params.item) {
     const p = pendingItems.get(params.item) ?? { correct: 0, wrong: 0 };
     if (params.correct) p.correct += 1;
@@ -342,8 +437,12 @@ export function flushThrowRecords(): Promise<void> {
     clearTimeout(flushTimer);
     flushTimer = null;
   }
-  if (pendingThrows.played === 0) return enqueue(async () => undefined);
+  if (pendingThrows.played === 0 && pendingMissions.stations === 0 && !pendingMissions.online) {
+    return enqueue(async () => undefined);
+  }
   const batch = { ...pendingThrows };
+  const missions = pendingMissions;
+  pendingMissions = { ...EMPTY_COUNTS, bins: {} };
   const items = new Map(pendingItems);
   pendingThrows.played = 0;
   pendingThrows.correct = 0;
@@ -365,7 +464,20 @@ export function flushThrowRecords(): Promise<void> {
       });
       await setItem(StorageKeys.ITEM_STATS, JSON.stringify(all));
     }
-    await updateStreak();
+    // Tagesmissionen: Fortschritt dazu, geschaffte bringen XP
+    const { day, newlyDone } = addMissionCounts(await loadMissionDay(), missions);
+    await setItem(StorageKeys.MISSIONS, JSON.stringify(day));
+    batch.xp += newlyDone.length * MISSION_XP;
+    // Alle 3 gerade geschafft → eine Truhe (öffnen im Pfad)
+    if (newlyDone.length > 0 && day.done.length >= day.missions.length) {
+      await setNumber(StorageKeys.CHESTS_EARNED, (await getNumber(StorageKeys.CHESTS_EARNED)) + 1);
+    }
+    // Flamme: zählt, sobald heute eine Mission geschafft oder die Tagesaufgabe gespielt ist
+    if (day.done.length > 0 || (await getTodayDaily())) await updateStreak();
+    if (batch.played === 0) {
+      await addXP(batch.xp);
+      return;
+    }
     const [played, correct] = await Promise.all([
       getNumber(StorageKeys.TOTAL_PLAYED),
       getNumber(StorageKeys.TOTAL_CORRECT),
@@ -396,7 +508,7 @@ export async function getItemStats(): Promise<ItemStats> {
   const raw = await getItem(StorageKeys.ITEM_STATS);
   if (!raw) return {};
   try {
-    return JSON.parse(raw) as ItemStats;
+    return migrateItemStats(JSON.parse(raw) as ItemStats);
   } catch {
     return {};
   }
@@ -455,6 +567,117 @@ export async function getTrickStars(): Promise<TrickStars> {
   }
 }
 
+/** Kampagne: Sterne je Station (leer, wenn noch nichts gespielt). */
+export async function getCampaignStars(): Promise<CampaignStars> {
+  const raw = await getItem(StorageKeys.CAMPAIGN_STARS);
+  if (!raw) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    // Nur gültige Werte (ganze Zahlen 0–3) übernehmen
+    const stars: CampaignStars = {};
+    for (const [id, v] of Object.entries(parsed)) {
+      if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 3) stars[id] = v;
+    }
+    return stars;
+  } catch {
+    return {};
+  }
+}
+
+// ── Tagesmissionen (game/missions.ts) ─────────────────────────────────
+
+/** Missionen von heute (neuer Tag → neue, mit den Tonnen der aktuellen Welt). */
+async function loadMissionDay(): Promise<MissionDay> {
+  let saved: MissionDay | null = null;
+  try {
+    const raw = await getItem(StorageKeys.MISSIONS);
+    saved = raw ? (JSON.parse(raw) as MissionDay) : null;
+  } catch {
+    saved = null;
+  }
+  const today = todayKey();
+  if (saved?.date === today) return saved;
+  return missionDayFor(saved, today, freePlayBins(await getCampaignStars()));
+}
+
+/** Für die Anzeige im Pfad – legt die Missionen des Tages fest. */
+export function getMissionDay(): Promise<MissionDay> {
+  return enqueue(async () => {
+    const day = await loadMissionDay();
+    await setItem(StorageKeys.MISSIONS, JSON.stringify(day));
+    return day;
+  });
+}
+
+/** Truhen: verdient und schon geöffnet. */
+export async function getChests(): Promise<{ earned: number; opened: number }> {
+  const [earned, opened] = await Promise.all([
+    getNumber(StorageKeys.CHESTS_EARNED),
+    getNumber(StorageKeys.CHESTS_OPENED),
+  ]);
+  return { earned, opened };
+}
+
+/** Eine Truhe öffnen: neue Wurfspur oder XP (null = keine Truhe da). */
+export function openChest(): Promise<{
+  reward: TrailReward | null;
+  xp: number;
+  opened: number;
+  /** Neues Level durch die Truhen-XP (sonst null). */
+  levelUp: number | null;
+} | null> {
+  return enqueue(async () => {
+    const { earned, opened } = await getChests();
+    if (earned <= opened) return null;
+    const n = opened + 1;
+    await setNumber(StorageKeys.CHESTS_OPENED, n);
+    const reward = chestReward(n);
+    const xp = reward ? 0 : CHEST_XP;
+    const after = xp > 0 ? await addXP(xp) : null;
+    return { reward, xp, opened: n, levelUp: after?.leveledUp ? after.level : null };
+  });
+}
+
+/** Online-Runde (Sprint/Survival) zu Ende gespielt – gleich speichern. */
+export function queueOnlineMission(): Promise<void> {
+  pendingMissions.online = (pendingMissions.online ?? 0) + 1;
+  return flushThrowRecords();
+}
+
+/** Station mit mindestens 1 Stern gespielt (wird mit den Würfen gespeichert). */
+export function queueStationMission() {
+  pendingMissions.stations += 1;
+}
+
+/** Kampagne: Bestandsspieler einmalig nach Level vorab freischalten (beim
+ *  ersten Öffnen des Pfads; neue Spieler bekommen nichts und werden markiert).
+ *  true = gerade Stationen vorab freigeschaltet (→ einmal erklären). */
+export function grantCampaignHeadStart(): Promise<boolean> {
+  return enqueue(async () => {
+    if (await getItem(StorageKeys.CAMPAIGN_HEAD_START)) return false;
+    const head = headStartStars(getLevelFromXP(await getNumber(StorageKeys.TOTAL_XP)));
+    const before = await getCampaignStars();
+    const next = Object.entries(head).reduce((all, [id, n]) => withStars(all, id, n), before);
+    if (next !== before) await setItem(StorageKeys.CAMPAIGN_STARS, JSON.stringify(next));
+    await setItem(StorageKeys.CAMPAIGN_HEAD_START, "1");
+    return next !== before;
+  });
+}
+
+/** Kampagne: Ergebnis einer Station speichern – nur mehr Sterne zählen.
+ *  Boss zum ersten Mal besiegt → eine Truhe (öffnen im Pfad). */
+export function saveCampaignStars(id: string, stars: number): Promise<void> {
+  return enqueue(async () => {
+    const all = await getCampaignStars();
+    const next = withStars(all, id, stars);
+    if (next !== all) await setItem(StorageKeys.CAMPAIGN_STARS, JSON.stringify(next));
+    if (getStation(id)?.kind === "boss" && stars >= 1 && !((all[id] ?? 0) >= 1)) {
+      await setNumber(StorageKeys.CHESTS_EARNED, (await getNumber(StorageKeys.CHESTS_EARNED)) + 1);
+    }
+  });
+}
+
 /** Speichert nur, wenn es mehr Sterne als bisher sind. */
 export function saveTrickStars(level: number, stars: number): Promise<void> {
   return enqueue(async () => {
@@ -463,4 +686,178 @@ export function saveTrickStars(level: number, stars: number): Promise<void> {
     all[level] = stars;
     await setItem(StorageKeys.TRICK_STARS, JSON.stringify(all));
   });
+}
+
+// ── Belohnungen: Fortschritt und gewählte Wurfspur ──────────────────
+
+/** Trick-Sterne (Summe) und XP-Level – daran hängen die Belohnungen. */
+export async function getRewardProgress(): Promise<{ stars: number; level: number; gold: number; chests: number }> {
+  const [stars, campaign, xp, items, chests] = await Promise.all([
+    getTrickStars(),
+    getCampaignStars(),
+    getNumber(StorageKeys.TOTAL_XP),
+    getItemStats(),
+    getNumber(StorageKeys.CHESTS_OPENED),
+  ]);
+  // Eine Sternen-Währung: Kampagne und Trickwürfe zählen zusammen
+  const sum = (o: Record<string, number>) => Object.values(o).reduce((a, n) => a + n, 0);
+  return {
+    stars: sum(stars) + sum(campaign),
+    level: getLevelFromXP(xp),
+    gold: goldCount(items),
+    chests,
+  };
+}
+
+export function getTrail(): Promise<string | null> {
+  return getItem(StorageKeys.TRAIL);
+}
+
+export function saveTrail(id: string): Promise<void> {
+  return setItem(StorageKeys.TRAIL, id);
+}
+
+export function getBinSkin(): Promise<string | null> {
+  return getItem(StorageKeys.BIN_SKIN);
+}
+
+export function saveBinSkin(id: string): Promise<void> {
+  return setItem(StorageKeys.BIN_SKIN, id);
+}
+
+// ── Einführung: welche Tipps schon gezeigt wurden ───────────────────
+
+export async function getSeenTips(): Promise<string[]> {
+  const raw = await getItem(StorageKeys.SEEN_TIPS);
+  if (!raw) return [];
+  try {
+    return JSON.parse(raw) as string[];
+  } catch {
+    return [];
+  }
+}
+
+export function markTipSeen(id: string): Promise<void> {
+  return enqueue(async () => {
+    const seen = await getSeenTips();
+    if (seen.includes(id)) return;
+    await setItem(StorageKeys.SEEN_TIPS, JSON.stringify([...seen, id]));
+  });
+}
+
+/** Alle Tipps wieder zeigen (über die Warteschlange, damit kein
+ *  gleichzeitiges markTipSeen den alten Stand zurückschreibt). */
+export function resetSeenTips(): Promise<void> {
+  return enqueue(() => removeItems([StorageKeys.SEEN_TIPS]));
+}
+
+// ── Tages-Trick: Sterne von heute ───────────────────────────────────
+
+/** Sterne im heutigen Tages-Trick (0 = noch nicht geschafft). */
+export async function getTrickDaily(): Promise<number> {
+  const raw = await getItem(StorageKeys.TRICK_DAILY);
+  if (!raw) return 0;
+  try {
+    const result = JSON.parse(raw) as { date: string; stars: number };
+    return result.date === todayKey() ? result.stars : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Speichert die heutigen Sterne, wenn es mehr als bisher sind. */
+export function saveTrickDaily(stars: number): Promise<void> {
+  return enqueue(async () => {
+    if ((await getTrickDaily()) >= stars) return;
+    await setItem(StorageKeys.TRICK_DAILY, JSON.stringify({ date: todayKey(), stars }));
+  });
+}
+
+// ── Parcours-Runde: beste Punkte je Parcours ────────────────────────
+
+export async function getParcoursBest(): Promise<Record<number, number>> {
+  const raw = await getItem(StorageKeys.PARCOURS_BEST);
+  if (!raw) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const best: Record<number, number> = {};
+    for (const [id, v] of Object.entries(parsed)) {
+      if (typeof v === "number" && Number.isFinite(v) && v >= 0) best[Number(id)] = v;
+    }
+    return best;
+  } catch {
+    return {};
+  }
+}
+
+/** Speichert nur, wenn es mehr Punkte als bisher sind. */
+export function saveParcoursBest(id: number, points: number): Promise<void> {
+  return enqueue(async () => {
+    const all = await getParcoursBest();
+    if ((all[id] ?? 0) >= points) return;
+    all[id] = points;
+    await setItem(StorageKeys.PARCOURS_BEST, JSON.stringify(all));
+  });
+}
+
+/** Bester Parcours-Lauf von heute (als Ghost) – Prüfung: game/parcours.ts parseParcoursRun. */
+export async function getParcoursToday(id: number, day = todayKey()): Promise<unknown> {
+  const raw = await enqueue(() => getItem(StorageKeys.PARCOURS_TODAY));
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as { day?: unknown; runs?: Record<string, unknown> };
+    return parsed?.day === day ? (parsed.runs?.[id] ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Speichert den Lauf als Ghost von heute (alte Tage fallen weg; die Runde prüft vorher, ob er besser ist). */
+export function saveParcoursToday(id: number, run: unknown, day = todayKey()): Promise<void> {
+  return enqueue(async () => {
+    let runs: Record<string, unknown> = {};
+    try {
+      const parsed = JSON.parse((await getItem(StorageKeys.PARCOURS_TODAY)) ?? "null") as { day?: unknown; runs?: Record<string, unknown> } | null;
+      if (parsed?.day === day && parsed.runs && typeof parsed.runs === "object") runs = parsed.runs;
+    } catch {
+      // kaputt → neu anfangen
+    }
+    runs[id] = run;
+    await setItem(StorageKeys.PARCOURS_TODAY, JSON.stringify({ day, runs }));
+  });
+}
+
+// ── Ghost-Rennen: bester Lauf von heute ─────────────────────────────
+
+/** Bester Lauf von heute als Text (game/ghost.ts parseRun prüft ihn). */
+export function getGhostBest(): Promise<string | null> {
+  return getItem(StorageKeys.GHOST_BEST);
+}
+
+/** Speichert den Lauf als neuen Ghost (die Runde prüft vorher, ob er besser ist). */
+export function saveGhostBest(run: string): Promise<void> {
+  return enqueue(() => setItem(StorageKeys.GHOST_BEST, run));
+}
+
+// ── Zeit-Sprint: bester Sprint von heute ──────────────────────────
+
+/** Bester Sprint von heute als Text (game/sprint.ts parseSprint prüft ihn). */
+// Über die Schreib-Warteschlange: „Nochmal“ direkt nach dem Speichern liest schon den neuen Bestwert
+export function getSprintBest(): Promise<string | null> {
+  return enqueue(() => getItem(StorageKeys.SPRINT_BEST));
+}
+
+/** Speichert den Sprint als neuen Gegner (die Runde prüft vorher, ob er besser ist). */
+export function saveSprintBest(run: string): Promise<void> {
+  return enqueue(() => setItem(StorageKeys.SPRINT_BEST, run));
+}
+
+/** Bester Survival-Lauf von heute (wie getSprintBest). */
+export function getSurvivalBest(): Promise<string | null> {
+  return enqueue(() => getItem(StorageKeys.SURVIVAL_BEST));
+}
+
+export function saveSurvivalBest(run: string): Promise<void> {
+  return enqueue(() => setItem(StorageKeys.SURVIVAL_BEST, run));
 }

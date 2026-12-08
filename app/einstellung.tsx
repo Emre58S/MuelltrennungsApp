@@ -4,15 +4,19 @@
 // Sprache sofort finden. Sprachen werden in ihrer eigenen Schrift gezeigt.
 
 import { Feather } from "@expo/vector-icons";
+import Constants from "expo-constants";
 import { router } from "expo-router";
 import { type ComponentProps, useEffect, useState } from "react";
+import * as WebBrowser from "expo-web-browser";
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText } from "@/components/ui/app-text";
 import { Card } from "@/components/ui/card";
-import { IconButton } from "@/components/ui/icon-button";
+import { tapHaptic } from "@/components/ui/press";
 import { Segmented } from "@/components/ui/segmented";
+import { PageHeader } from "@/components/ui/page-header";
+import { legalUrl } from "@/constants/legal";
 import { Radius, Spacing, TOUCH_MIN } from "@/constants/theme";
 import { LANGUAGES } from "@/i18n";
 import {
@@ -25,10 +29,14 @@ import {
 import {
   getBoolean,
   removeItems,
+  resetProgress,
+  resetSeenTips,
   setBoolean,
   StorageKeys,
 } from "@/utils/storage";
+import { deleteOnlineData } from "@/utils/leaderboard";
 import { setSfxEnabled } from "@/utils/sfx";
+import { setMusicEnabled } from "@/utils/music";
 
 type IconName = ComponentProps<typeof Feather>["name"];
 
@@ -37,19 +45,27 @@ export default function EinstellungenScreen() {
   const { colors } = useAppTheme();
   const { t } = useI18n();
   const {
-    themeMode,
+    scheme,
     setThemeMode,
-    languageSetting,
+    lang,
     setLanguage,
     reduceMotionSetting,
     setReduceMotion,
+    learnReason,
+    setLearnReason,
   } = useAppSettings();
+  const privacyUrl = legalUrl("privacy", lang);
+  const imprintUrl = legalUrl("imprint", lang);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [musicEnabled, setMusicEnabledState] = useState(true);
 
   useEffect(() => {
     let active = true;
     getBoolean(StorageKeys.SOUND_ENABLED, true).then((sound) => {
       if (active) setSoundEnabled(sound);
+    });
+    getBoolean(StorageKeys.MUSIC_ENABLED, true).then((music) => {
+      if (active) setMusicEnabledState(music);
     });
     return () => {
       active = false;
@@ -62,10 +78,16 @@ export default function EinstellungenScreen() {
     setBoolean(StorageKeys.SOUND_ENABLED, value);
   };
 
+  const toggleMusic = (value: boolean) => {
+    setMusicEnabledState(value);
+    setMusicEnabled(value);
+    setBoolean(StorageKeys.MUSIC_ENABLED, value);
+  };
+
   const confirmDelete = (
     title: string,
     message: string,
-    keys: Parameters<typeof removeItems>[0],
+    remove: () => Promise<void>,
   ) => {
     Alert.alert(title, message, [
       { text: t("common.cancel"), style: "cancel" },
@@ -73,7 +95,7 @@ export default function EinstellungenScreen() {
         text: t("settings.reset.button"),
         style: "destructive",
         onPress: async () => {
-          await removeItems(keys);
+          await remove();
           Alert.alert(t("settings.done"));
         },
       },
@@ -87,22 +109,11 @@ export default function EinstellungenScreen() {
     StorageKeys.HIGHSCORE_ZIELWURF,
   ];
 
-  const confirmLogout = () => {
-    Alert.alert(t("settings.logout"), t("settings.logout.confirm"), [
-      { text: t("common.cancel"), style: "cancel" },
-      {
-        text: t("settings.logout"),
-        style: "destructive",
-        onPress: () => router.replace("/login"),
-      },
-    ]);
-  };
-
-  const languageOptions: { value: LanguageSetting; label: string; flag: string }[] =
-    [
-      { value: "system", label: t("settings.language.system"), flag: "📱" },
-      ...LANGUAGES.map((l) => ({ value: l.code, label: l.nativeName, flag: l.flag })),
-    ];
+  const languageOptions: { value: LanguageSetting; label: string; flag: string }[] = LANGUAGES.map((l) => ({
+    value: l.code,
+    label: l.nativeName,
+    flag: l.flag,
+  }));
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
@@ -116,32 +127,23 @@ export default function EinstellungenScreen() {
           },
         ]}
       >
-        <View style={styles.header}>
-          <IconButton
-            icon="chevron-left"
-            label={t("common.back")}
-            onPress={() => router.back()}
-          />
-          <View style={styles.flex}>
-            <AppText variant="title" accessibilityRole="header">
-              {t("settings.title")}
-            </AppText>
-            <AppText tone="textSecondary">{t("settings.subtitle")}</AppText>
-          </View>
-        </View>
+        <PageHeader title={t("settings.title")} subtitle={t("settings.subtitle")} emoji="⚙️" />
 
         {/* Sprache */}
         <SectionLabel text={t("settings.language")} />
         <Card style={styles.group}>
           {languageOptions.map((opt, i) => {
-            const selected = opt.value === languageSetting;
+            const selected = opt.value === lang;
             return (
               <Pressable
                 key={opt.value}
                 accessibilityRole="radio"
                 accessibilityState={{ selected }}
                 accessibilityLabel={opt.label}
-                onPress={() => setLanguage(opt.value)}
+                onPress={() => {
+                  tapHaptic();
+                  setLanguage(opt.value);
+                }}
                 style={({ pressed }) => [
                   styles.row,
                   i > 0 && { borderTopWidth: 1, borderTopColor: colors.border },
@@ -163,10 +165,9 @@ export default function EinstellungenScreen() {
         {/* Aussehen */}
         <SectionLabel text={t("settings.appearance")} />
         <Segmented<ThemeMode>
-          value={themeMode}
+          value={scheme}
           onChange={setThemeMode}
           options={[
-            { value: "system", label: t("settings.theme.system") },
             { value: "light", label: t("settings.theme.light") },
             { value: "dark", label: t("settings.theme.dark") },
           ]}
@@ -183,6 +184,14 @@ export default function EinstellungenScreen() {
             onChange={toggleSound}
           />
           <SwitchRow
+            icon="music"
+            title={t("settings.music")}
+            subtitle={t(musicEnabled ? "settings.music.on" : "settings.music.off")}
+            value={musicEnabled}
+            onChange={toggleMusic}
+            divider
+          />
+          <SwitchRow
             icon="wind"
             title={t("settings.reduceMotion")}
             subtitle={t("settings.reduceMotion.desc")}
@@ -190,20 +199,38 @@ export default function EinstellungenScreen() {
             onChange={setReduceMotion}
             divider
           />
+          <SwitchRow
+            icon="book-open"
+            title={t("settings.learnReason")}
+            subtitle={t("settings.learnReason.desc")}
+            value={learnReason}
+            onChange={setLearnReason}
+          />
         </Card>
 
         {/* Daten */}
         <SectionLabel text={t("settings.data")} />
         <Card style={styles.group}>
+          {/* Harmlos, daher ohne Rückfrage: Tipps erscheinen im Spiel erneut */}
+          <ActionRow
+            icon="help-circle"
+            title={t("settings.showTips")}
+            subtitle={t("settings.showTips.desc")}
+            onPress={async () => {
+              await resetSeenTips();
+              Alert.alert(t("settings.done"));
+            }}
+          />
           <ActionRow
             icon="trash-2"
             title={t("settings.resetScores")}
             subtitle={t("settings.resetScores.desc")}
+            divider
             onPress={() =>
               confirmDelete(
                 t("settings.resetScores"),
                 t("settings.resetScores.confirm"),
-                highscoreKeys,
+                () => removeItems(highscoreKeys),
               )
             }
           />
@@ -214,29 +241,66 @@ export default function EinstellungenScreen() {
             danger
             divider
             onPress={() =>
-              confirmDelete(t("settings.resetAll"), t("settings.resetAll.confirm"), [
-                ...highscoreKeys,
-                StorageKeys.TOTAL_XP,
-                StorageKeys.LEVEL,
-                StorageKeys.STREAK_COUNT,
-                StorageKeys.STREAK_LAST_DATE,
-                StorageKeys.TOTAL_CORRECT,
-                StorageKeys.TOTAL_PLAYED,
+              confirmDelete(t("settings.resetAll"), t("settings.resetAll.confirm"), resetProgress)
+            }
+          />
+        </Card>
+
+        {/* Datenschutz: Rechtstexte (erscheinen, sobald die Adressen in constants/legal.ts stehen) und
+            Online-Daten löschen (Pflicht für die Stores: der Spieler muss seine Daten selbst entfernen können) */}
+        <SectionLabel text={t("settings.privacy")} />
+        <Card style={styles.group}>
+          {privacyUrl ? (
+            <ActionRow
+              icon="shield"
+              title={t("settings.privacyPolicy")}
+              subtitle={t("settings.privacyPolicy.desc")}
+              onPress={() => void WebBrowser.openBrowserAsync(privacyUrl)}
+            />
+          ) : null}
+          {imprintUrl ? (
+            <ActionRow
+              icon="info"
+              title={t("settings.imprint")}
+              subtitle={t("settings.imprint.desc")}
+              divider={!!privacyUrl}
+              onPress={() => void WebBrowser.openBrowserAsync(imprintUrl)}
+            />
+          ) : null}
+          <ActionRow
+            icon="file-text"
+            title={t("settings.licenses")}
+            subtitle={t("settings.licenses.desc")}
+            divider={!!privacyUrl || !!imprintUrl}
+            onPress={() => router.push("/lizenzen")}
+          />
+          <ActionRow
+            icon="cloud-off"
+            title={t("settings.deleteOnline")}
+            subtitle={t("settings.deleteOnline.desc")}
+            danger
+            divider
+            onPress={() =>
+              Alert.alert(t("settings.deleteOnline"), t("settings.deleteOnline.confirm"), [
+                { text: t("common.cancel"), style: "cancel" },
+                {
+                  text: t("settings.reset.button"),
+                  style: "destructive",
+                  onPress: async () => {
+                    const ok = await deleteOnlineData();
+                    Alert.alert(ok ? t("settings.deleteOnline.done") : t("settings.deleteOnline.fail"));
+                  },
+                },
               ])
             }
           />
         </Card>
 
-        {/* Konto */}
-        <SectionLabel text={t("settings.account")} />
-        <Card style={styles.group}>
-          <ActionRow
-            icon="log-out"
-            title={t("settings.logout")}
-            subtitle={t("settings.logout.desc")}
-            onPress={confirmLogout}
-          />
-        </Card>
+        {/* Über die App: Version (für Rückfragen und Store-Prüfung) */}
+        <AppText variant="caption" tone="textMuted" center style={styles.version}>
+          {t("settings.version", { v: Constants.expoConfig?.version ?? "1.0.0" })}
+        </AppText>
+
       </ScrollView>
     </View>
   );
@@ -301,6 +365,7 @@ function SwitchRow({
       </View>
       <Switch
         accessibilityLabel={title}
+        accessibilityHint={subtitle}
         value={value}
         onValueChange={onChange}
         trackColor={{ false: colors.border, true: colors.primary }}
@@ -355,6 +420,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: Spacing.md + 4 },
   flex: { flex: 1 },
+  version: { marginTop: Spacing.lg },
 
   header: {
     flexDirection: "row",

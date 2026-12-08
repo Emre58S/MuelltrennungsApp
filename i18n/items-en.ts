@@ -8,13 +8,13 @@ export const ITEMS_EN: Record<string, { name: string; fact?: string }> = {
   Kaffeesatz: { name: "Coffee grounds", fact: "Coffee grounds make great plant fertiliser!" },
   Eierschale: { name: "Eggshell", fact: "Eggshells add lime to compost." },
   Laub: { name: "Leaves" },
-  Apfelrest: { name: "Apple core" },
-  Karottenschalen: { name: "Carrot peels" },
+  Apfelrest: { name: "Bitten apple" },
+  Karotte: { name: "Carrot" },
   "Verwelkte Blumen": { name: "Wilted flowers" },
   Teebeutel: { name: "Tea bag", fact: "Tea bags that contain plastic go in general waste!" },
   Nussschalen: { name: "Nutshells" },
   Maiskolben: { name: "Corn cob" },
-  Zwiebelschale: { name: "Onion skin" },
+  Zwiebel: { name: "Onion" },
   "Altes Brot": { name: "Stale bread" },
   "Küchenrolle (unbeschichtet)": {
     name: "Kitchen roll (uncoated)",
@@ -54,7 +54,7 @@ export const ITEMS_EN: Record<string, { name: string; fact?: string }> = {
   },
   Plastiktüte: { name: "Plastic bag" },
   Alufolie: { name: "Aluminium foil" },
-  Butterverpackung: { name: "Butter wrapper" },
+  Ketchupflasche: { name: "Ketchup bottle" },
   Spülmittelflasche: { name: "Washing-up liquid bottle" },
   Chipstüte: { name: "Crisp packet" },
   "Styropor-Verpackung": { name: "Polystyrene packaging" },
@@ -136,10 +136,13 @@ export const ITEMS_EN: Record<string, { name: string; fact?: string }> = {
   },
   "Abgelaufene Medikamente": {
     name: "Expired medicine",
-    fact: "Medicine does NOT go down the toilet! Pharmacy or general waste.",
+    fact: "In most German towns: residual waste. Some pharmacies take them back – never down the toilet or sink!",
   },
   Farbreste: { name: "Leftover paint" },
-  Druckerpatronen: { name: "Printer cartridges" },
+  Druckerpatronen: {
+    name: "Printer cartridges",
+    fact: "Many shops and manufacturers take them back – they get refilled or recycled.",
+  },
   "Alter Laptop": { name: "Old laptop" },
   Ladekabel: {
     name: "Charging cable",
@@ -151,4 +154,60 @@ export const ITEMS_EN: Record<string, { name: string; fact?: string }> = {
     fact: "Energy-saving bulbs contain mercury and are hazardous waste!",
   },
   Nagellackentferner: { name: "Nail polish remover" },
+  // Neu: typische Irrtümer
+  Kartoffel: {
+    name: "Potato",
+    fact: "Vegetables and vegetable scraps go in the organic bin – they turn into compost.",
+  },
+  Kronkorken: {
+    name: "Bottle cap",
+    fact: "Bottle caps are metal – into the yellow bag, not the glass bin!",
+  },
+  Schuhkarton: { name: "Shoe box", fact: "Fold boxes flat first – then more fits in the bin." },
+  "Saftflasche (Glas)": { name: "Juice bottle (glass)" },
+  Backpapier: {
+    name: "Baking paper",
+    fact: "Baking paper is coated – it goes in general waste, not paper!",
+  },
+  Trinkglas: {
+    name: "Drinking glass",
+    fact: "Drinking glasses melt differently from bottles – general waste, not the glass bin!",
+  },
+  Kaffeefilter: {
+    name: "Coffee filter",
+    fact: "Paper filters with coffee grounds can go in the organic bin together.",
+  },
+  Zeitschrift: { name: "Magazine", fact: "Glossy magazines go in paper recycling too." },
+  "Obstnetz (Plastik)": {
+    name: "Fruit net (plastic)",
+    fact: "Nets from oranges or onions are plastic packaging – yellow bag.",
+  },
+  Kerzenreste: {
+    name: "Candle stubs",
+    fact: "Candle wax goes in general waste – not in the organic bin.",
+  },
+  Kaugummi: {
+    name: "Chewing gum",
+    fact: "Chewing gum is made of plastic – general waste, not organic (and never on the street).",
+  },
+  "Kaffeekapsel (Alu)": {
+    name: "Coffee capsule (aluminium)",
+    fact: "Used aluminium capsules are packaging – yellow bag (the coffee can stay inside).",
+  },
+  "Spraydose (leer)": {
+    name: "Spray can (empty)",
+    fact: "Only completely empty spray cans go in the yellow bag – full ones are hazardous waste.",
+  },
+  "Teelicht-Hülle (Alu)": {
+    name: "Tealight cup (aluminium)",
+    fact: "The empty aluminium cup goes in the yellow bag, leftover wax in general waste.",
+  },
+  "Brötchentüte (Papier)": {
+    name: "Bakery bag (paper)",
+    fact: "Clean paper bakery bags go in paper recycling – shake out the crumbs first.",
+  },
+  "Tablettenblister (leer)": {
+    name: "Pill blister (empty)",
+    fact: "Empty blisters are packaging – yellow bag. Leftover pills: back to the pharmacy or a collection point.",
+  },
 };
