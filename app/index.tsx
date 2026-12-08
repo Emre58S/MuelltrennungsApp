@@ -1,9 +1,8 @@
-// Datei: app/index.tsx — Einstieg: direkt in die Bereichs-Hülle (Pfad · Online · Regal)
+// Datei: app/index.tsx — Einstieg: testweise der neue Startschirm (app/start.tsx).
+// Zurück zum alten Einstieg: href={HOME} aus "@/utils/nav" (Bereichs-Hülle).
 
 import { Redirect } from "expo-router";
 
-import { HOME } from "@/utils/nav";
-
 export default function IndexScreen() {
-  return <Redirect href={HOME} />;
+  return <Redirect href="/start" />;
 }

@@ -30,7 +30,10 @@ import { ModelWarmup } from "./model-cache";
 import { type BusRef } from "./scene-bus";
 import { TrashBin } from "./trash-bin";
 
-const END_SCALE = 0.5;
+/** Darstellungsgröße der Gegenstände (vor dem Wurf, im Flug, in der Tonne);
+ *  rein optisch – Wurf und Treffer rechnen ohne sie. */
+const ITEM_SIZE = 0.85;
+const END_SCALE = 0.5 * ITEM_SIZE;
 
 /** Kamera: Einflug beim Start, folgt Layout-Änderungen weich, wackelt bei Effekten.
  *  Steuert außerdem die Zeitlupe (fx.timeScale). */
@@ -217,6 +220,7 @@ export const GameScene = memo(function GameScene({
             bus={bus}
             label={binLabelTexture(bin.key, lang)}
             openLid={openLids}
+            emblem={scene === "hinterhof"}
             flap={flapOf(trick?.binSlide, i)}
           />
         );
@@ -233,7 +237,7 @@ export const GameScene = memo(function GameScene({
 
       <PreviewItem
         position={layout.item.position}
-        scale={layout.item.scale}
+        scale={layout.item.scale * ITEM_SIZE}
         openings={openings}
         bus={bus}
         fx={fx}
@@ -247,7 +251,7 @@ export const GameScene = memo(function GameScene({
         bus={bus}
         fx={fx}
         start={layout.item.position}
-        startScale={layout.item.scale}
+        startScale={layout.item.scale * ITEM_SIZE}
         endScale={END_SCALE}
         openings={openings}
         props={trick?.colliders}

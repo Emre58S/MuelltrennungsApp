@@ -8,6 +8,8 @@ import {
   AtkinsonHyperlegibleNext_800ExtraBold,
   useFonts,
 } from "@expo-google-fonts/atkinson-hyperlegible-next";
+import { Fredoka_600SemiBold } from "@expo-google-fonts/fredoka/600SemiBold";
+import { Fredoka_700Bold } from "@expo-google-fonts/fredoka/700Bold";
 import { type ErrorBoundaryProps, Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
@@ -71,6 +73,8 @@ function RootStack({ fontsDone }: { fontsDone: boolean }) {
           animationDuration: reduceMotion ? 220 : undefined,
         }}
       >
+        {/* Vom Startschirm (Farbwelle) blendet der Bereich weich ein */}
+        <Stack.Screen name="bereiche" options={{ animation: "fade", animationDuration: 320 }} />
         {/* Nach dem Wurf in die Menü-Tonne blendet die Runde weich ein statt
             seitlich zu schieben (hier gesetzt, damit es schon beim ersten Mal gilt) */}
         <Stack.Screen name="runde" options={{ animation: "fade", animationDuration: 280 }} />
@@ -87,6 +91,9 @@ export default function RootLayout() {
     AtkinsonHyperlegibleNext_600SemiBold,
     AtkinsonHyperlegibleNext_700Bold,
     AtkinsonHyperlegibleNext_800ExtraBold,
+    // runde Spielschrift des neuen Entwurfs
+    Fredoka_600SemiBold,
+    Fredoka_700Bold,
   });
 
   return (

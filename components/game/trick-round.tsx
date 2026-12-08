@@ -6,7 +6,8 @@
 // Zeit: der nächste Gegenstand kommt erst nach der Landung – so ist klar,
 // welcher Wurf was ausgelöst hat. Kein Zufall in der Physik: gleicher Wurf,
 // gleiches Ergebnis. Beim Halten zeigt eine Vorschau die ersten ~60 % des Flugs.
-import { type BinDef, getItemsForBins, STANDARD_BINS } from "@/game/bins";
+import { BACKYARD_BINS, type BinDef, getItemsForBins, STANDARD_BINS } from "@/game/bins";
+import { addSample, createSwirl, curveOf, flickSegment, MIN_FLICK, type Swirl } from "@/game/curve-throw";
 import { computeLayout, shotLanding } from "@/game/layout";
 import {
   type FreeShot,
@@ -49,9 +50,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, Share, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { ResultScreen } from "@/components/game/result-screen";
 
 import { cancelSlowMotion, createFx, hitStop, shake } from "./fx";
 import { SceneCanvas } from "./game-round";
@@ -63,6 +66,8 @@ import {
   TrickHud,
   TrickResult,
 } from "./hud";
+import { fingerPoint } from "./finger-point";
+import { BackyardHud, HitSign, ItemPill } from "./backyard-hud";
 import { useLater } from "./round-hooks";
 import { useTips } from "./tips";
 import {
@@ -81,6 +86,7 @@ import {
   queueThrow,
   setLandHandler,
   setPreview,
+  setHeld,
   setShotGuide,
   setBinSkin,
   setTrail,
@@ -115,13 +121,17 @@ export function TrickRound({
     fx.current.calm = reduceMotion;
   }, [reduceMotion]);
 
-  const bins: BinDef[] = STANDARD_BINS;
+  const backyard = level.scene === "hinterhof";
+  const bins: BinDef[] = backyard ? BACKYARD_BINS : STANDARD_BINS;
+  // Entwurfs-Level: Deckel zu, bis der Finger zum Wurf ansetzt (offen wie sonst beim Werfen)
+  const [lidsUp, setLidsUp] = useState(false);
   const target = bins[level.target];
   const pool = useMemo(() => getItemsForBins([target]), [target]);
   const { width: screenW, height: screenH } = useWindowDimensions();
   const layout = useMemo(
-    () => computeLayout(screenW, screenH, bins.length),
-    [screenW, screenH, bins.length],
+    // Entwurfs-Level: Kamera weiter weg, damit man die Kulisse sieht
+    () => computeLayout(screenW, screenH, bins.length, backyard ? { sideMargin: 0.9, itemNdcY: -0.66, itemWidth: 0.2 } : {}),
+    [screenW, screenH, bins.length, backyard],
   );
   const binXs = useMemo(() => layout.bins.map((b) => b.x), [layout]);
   const trick = useMemo(
@@ -172,10 +182,15 @@ export function TrickRound({
   const ids = useRef(0);
   /** Wurf-Eingabe: schnell wischen oder halten (Vorschau). */
   const input = useRef(createThrowInput());
+  // Test-Level: Gegenstand greifen, drehen, schnippen (game/curve-throw.ts)
+  const swirl = useRef<Swirl | null>(null);
+  const thrownCurve = useRef(0);
+  const sparkAt = useRef(0);
   const attemptsRef = useRef(0);
   /** Angezeigter Versuch: der laufende bzw. der nächste nach einem Fehlwurf. */
   const [attempt, setAttempt] = useState(1);
   const [floats, setFloats] = useState<FloatText[]>([]);
+  const [hit, setHit] = useState(false);
   const [result, setResult] = useState<{
     stars: number;
     attempts: number;
@@ -256,7 +271,7 @@ export function TrickRound({
     return Math.min(Math.max(first.x + k * (last.x - first.x), 60), screenW - 60);
   };
 
-  const throwShot = (shot: FreeShot) => {
+  const throwShot = (shot: FreeShot, spin?: Pick<ThrowSpec, "from" | "curve">) => {
     const current = itemRef.current;
     if (!current || busy.current || done.current) return;
     busy.current = true;
@@ -279,7 +294,9 @@ export function TrickRound({
       strength: shot.strength,
       feel: feelOf(current),
       free: { accept: bins.map((b) => b.category === current.category), center: shot.perfect },
+      ...spin,
     };
+    thrownCurve.current = spin?.curve ?? 0;
     queueThrow(bus.current, spec);
     // Ein Wurf zur Zeit: der nächste Gegenstand erst nach der Landung
     setItem(null);
@@ -291,15 +308,18 @@ export function TrickRound({
   /** Geschafft; `clean` = ohne jede Berührung hinein (Swish), `banked` = übers Schild. */
   const succeed = (clean: boolean, banked: boolean) => {
     done.current = true;
+    setHit(true);
     const attempts = attemptsRef.current;
     const bonus = bonusMet(level.bonus, { attempts, clean, banked });
     const stars = starsFor(attempts, bonus);
-    if (!random) (daily ? saveTrickDaily(stars) : saveTrickStars(level.id, stars)).catch(() => undefined);
+    // Beispiel-Level (Hinterhof) zählt nicht für Sterne und Belohnungen
+    const preview = level.scene === "hinterhof";
+    if (!random && !preview) (daily ? saveTrickDaily(stars) : saveTrickStars(level.id, stars)).catch(() => undefined);
     // Tages-Trick: Rangliste (mehr Sterne, dann weniger Versuche)
     if (daily && !random) submitScore(dailyBoard("tagestrick"), trickScore(stars, attempts)).catch(() => undefined);
     // Neue Belohnung (Spur/Sticker) durch die Sterne? (Tages-Trick zählt nicht)
     const before = rewardProgress.current;
-    const gained = daily || random ? 0 : Math.max(0, stars - levelStars.current);
+    const gained = daily || random || preview ? 0 : Math.max(0, stars - levelStars.current);
     const unlocked = newlyUnlocked(before, { ...before, stars: before.stars + gained })[0];
     const top = layout.binTops[level.target];
     queueBinEvent(bus.current, level.target, "perfect");
@@ -324,7 +344,8 @@ export function TrickRound({
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
     float("★".repeat(stars), top.x, top.y, "#FFD54A");
     // Swish: ohne Berührung (Reifen durchfliegen zählt nicht als Berührung)
-    if (clean) later(() => float(t("trick.swish"), top.x, top.y + 40, "#FFFFFF"), 250);
+    if (thrownCurve.current) later(() => float(t("trick.curve"), top.x, top.y + 40, "#FFD54A"), 250);
+    else if (clean) later(() => float(t("trick.swish"), top.x, top.y + 40, "#FFFFFF"), 250);
     else if (banked) later(() => float(t("trick.bank"), top.x, top.y + 40, "#FFFFFF"), 250);
     // „Wusstest du?“ zum geworfenen Gegenstand
     const thrown = thrownRef.current;
@@ -338,7 +359,10 @@ export function TrickRound({
 
   /** Nächster Wurf: neuer Gegenstand der Zieltonne. */
   const next = () => {
-    if (!done.current) setItem(draw());
+    if (!done.current) {
+      setItem(draw());
+      setLidsUp(false);
+    }
   };
 
   const handleLand = (_id: number, outcome?: LandOutcome) => {
@@ -398,6 +422,9 @@ export function TrickRound({
 
   // Gesten-Handler (aktuell halten, ohne die Geste neu zu bauen)
   const handlers = useRef({
+    grab: (_x: number, _y: number) => {},
+    move: (_x: number, _y: number) => {},
+    drop: () => {},
     begin: () => {},
     aim: (_dx: number, _dy: number, _vy: number) => {},
     release: (_dx: number, _dy: number, _vy: number) => {},
@@ -415,7 +442,53 @@ export function TrickRound({
   });
   useLayoutEffect(() => {
     handlers.current = {
-      begin: () => beginThrow(input.current, Date.now()),
+      grab: (x, y) => {
+        if (busy.current || done.current || !itemRef.current) return;
+        // Wie beim Original: man muss den Gegenstand selbst anfassen
+        const at = layout.item.screen;
+        if (Math.hypot(x - at.x, y - at.y) > screenW * 0.28) return;
+        swirl.current = createSwirl(x, y, Date.now());
+        beginThrow(input.current, Date.now());
+        setLidsUp(true);
+        setHeld(bus.current, { ...fingerPoint(layout, screenW, screenH, x, y), curve: 0 });
+      },
+      move: (x, y) => {
+        const s = swirl.current;
+        if (!s) return;
+        const now = Date.now();
+        const had = curveOf(s, now);
+        addSample(s, x, y, now);
+        const curve = curveOf(s, now);
+        const point = fingerPoint(layout, screenW, screenH, x, y);
+        setHeld(bus.current, { ...point, curve });
+        if (curve && !had) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
+        // Funkeln zeigt: jetzt hat er Drall
+        if (curve && now - sparkAt.current > 140) {
+          sparkAt.current = now;
+          queueBurst(bus.current, { id: ++ids.current, ...point, colors: ["#FFD54A", "#FFFFFF"], count: 5, power: 0.35, ring: false });
+        }
+      },
+      drop: () => {
+        const s = swirl.current;
+        if (!s) return;
+        swirl.current = null;
+        setHeld(bus.current, null);
+        const last = s.samples[s.samples.length - 1];
+        const flick = flickSegment(s, Date.now());
+        const shot = -flick.vy < MIN_FLICK ? null : releaseShot(input.current, flick.dx, flick.dy, flick.vy, throwCtx());
+        // Nicht geschnippt: zurück auf den Platz, Deckel wieder zu
+        if (!shot) {
+          setLidsUp(false);
+          return;
+        }
+        // Abwurf dort, wo losgelassen wurde (nicht höher als die Bildmitte)
+        const from = fingerPoint(layout, screenW, screenH, last.x, Math.max(last.y, screenH * 0.58));
+        throwShot(shot, { from, curve: curveOf(s, Date.now()) || undefined });
+      },
+      begin: () => {
+        if (backyard && !done.current) setLidsUp(true);
+        beginThrow(input.current, Date.now());
+      },
       aim: (dx, dy, vy) => {
         if (busy.current || done.current) return;
         // Länger gehalten: so würde der Wurf jetzt fliegen (Weite klickt leise mit)
@@ -466,9 +539,20 @@ export function TrickRound({
     [],
   );
   const onCancel = useCallback(() => handlers.current.cancel(), []);
+  const onGrab = useCallback((x: number, y: number) => handlers.current.grab(x, y), []);
+  const onMove = useCallback((x: number, y: number) => handlers.current.move(x, y), []);
+  const onDrop = useCallback(() => handlers.current.drop(), []);
   const finished = result !== null;
   /* eslint-disable react-hooks/refs */
   const gesture = useMemo(() => {
+    if (backyard)
+      return Gesture.Pan()
+        .enabled(!finished)
+        .runOnJS(true)
+        .minDistance(0)
+        .onBegin((e) => onGrab(e.x, e.y))
+        .onUpdate((e) => onMove(e.x, e.y))
+        .onFinalize(onDrop);
     return Gesture.Pan()
       .enabled(!finished)
       .runOnJS(true)
@@ -477,7 +561,7 @@ export function TrickRound({
       .onUpdate((e) => onAim(e.translationX, e.translationY, e.velocityY))
       .onEnd((e) => onRelease(e.translationX, e.translationY, e.velocityY))
       .onFinalize(onCancel);
-  }, [onBegin, onAim, onRelease, onCancel, finished]);
+  }, [onBegin, onAim, onRelease, onCancel, onGrab, onMove, onDrop, backyard, finished]);
   /* eslint-enable react-hooks/refs */
   const onFloatDone = useCallback((id: number) => {
     setFloats((f) => f.filter((x) => x.id !== id));
@@ -504,13 +588,14 @@ export function TrickRound({
             lang={lang}
             scene={level.scene ?? "haus"}
             guide={false}
-            openLids
+            openLids={!backyard || lidsUp}
             trick={trick}
             warmItems={warmItems}
           />
         )}
         {ready && (
           <>
+            {backyard && hit && !finished && <HitSign />}
             {floats.map((f) => (
               <FloatingText key={f.id} item={f} onDone={onFloatDone} />
             ))}
@@ -518,6 +603,10 @@ export function TrickRound({
               pointerEvents="box-none"
               style={[styles.top, { paddingTop: insets.top + Spacing.sm }]}
             >
+              {backyard ? (
+                finished ? null : <BackyardHud title={t("trick.title.backyard")} attempt={attempt} stars={0} onExit={onExit} />
+              ) : (
+                <>
               <IconButton icon="x" label={t("common.close")} onPress={onExit} />
               <TrickHud
                 title={random ? t("tricks.random") : daily ? t("tricks.daily") : t("tricks.level", { n: level.id })}
@@ -526,8 +615,11 @@ export function TrickRound({
                 bonus={level.bonus}
               />
               <View style={styles.topSpacer} />
+                </>
+              )}
             </View>
-            {item && !finished && (
+            {backyard && item && !finished && !hit && <ItemPill text={itemName(item)} hint={hasThrown ? undefined : t("trick.curveHint")} bottom={insets.bottom + Spacing.lg} />}
+            {!backyard && item && !finished && (
               <View pointerEvents="none" style={[styles.overlayRow, { top: itemTagTop }]}>
                 <ItemCard key={item.name} item={item} showHint={!hasThrown} hint={t("trick.hint")}
                   mass={hasWind(level) ? itemMass(item) : undefined}
@@ -541,7 +633,29 @@ export function TrickRound({
             <TipCard text={t(tips.tip.key)} onClose={tips.dismiss} />
           </View>
         )}
-        {result && (
+        {result && backyard && (
+          <ResultScreen
+            title={t("result.levelDone")}
+            stars={result.stars}
+            scoreLabel={t("result.yourTries")}
+            score={String(result.attempts)}
+            rows={[
+              { done: true, text: t("result.hit") },
+              { done: result.attempts <= 3, text: result.attempts <= 3 ? t("result.fewTries", { n: result.attempts }) : t("trick.goal.tries") },
+              { done: result.bonus, text: t("trick.goal.swish") },
+            ]}
+            pill={result.fact ? `💡 ${result.fact.text}` : undefined}
+            onHome={onExit}
+            homeLabel={t("game.end.menu")}
+            onShare={() => {
+              Share.share({ message: t("result.shareTrick", { stars: result.stars }) }).catch(() => undefined);
+            }}
+            nextLabel={t("result.again")}
+            nextIcon="rotate-ccw"
+            onNext={onRetry}
+          />
+        )}
+        {result && !backyard && (
           <TrickResult
             stars={result.stars}
             attempts={result.attempts}

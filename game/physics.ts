@@ -324,6 +324,8 @@ export type Ball = {
   time: number;
   /** Wie stark Wind den Gegenstand schiebt (1 = normal, leicht > 1). */
   drift: number;
+  /** Drall (Test-Level): seitliche Beschleunigung in x, bis er irgendwo anstößt. */
+  curve?: number;
 };
 
 export type BinPart = "rim" | "wall" | "lid";
@@ -723,6 +725,7 @@ export function stepBall(
   for (let k = 0; k < steps; k++) {
     prevP.copy(ball.p);
     ball.v.y -= GRAVITY * h;
+    if (ball.curve && !ball.touched && ball.inside === null) ball.v.x += ball.curve * h;
     ball.p.addScaledVector(ball.v, h);
     ball.time += h;
 

@@ -63,12 +63,18 @@ export type ThrowSpec = {
   feel?: { loft: number; drift: number };
   /** Zielwurf: echte Physik entscheidet, wo er landet; `accept` = welche
    *  Tonnen richtig wären (falsche spucken ihn wieder aus). */
+  /** Test-Level: Abwurf dort, wo der Finger losgelassen hat. */
+  from?: { x: number; y: number; z: number };
+  /** Test-Level: Drall −1 … 1 (+ = Kurve nach rechts). */
+  curve?: number;
   free?: {
     accept: boolean[];
     /** Genau mittig gezielt (nur dann zählt ein sauberer Treffer als „Perfekt“). */
     center: boolean;
   };
 };
+
+export type Held = { x: number; y: number; z: number; curve: number };
 
 export type SceneBus = {
   /** Anvisierte Tonne (oder null). */
@@ -85,6 +91,8 @@ export type SceneBus = {
   lids: number[];
   /** Flugbahn-Vorschau (oder null). */
   shotGuide: ShotGuide | null;
+  /** Test-Level: Gegenstand am Finger (Welt-Punkt und Drall). */
+  held: Held | null;
   /** Uhr der Szene (s, läuft mit Zeitlupe): bewegte Reifen hängen davon ab. */
   clock: number;
   /** Gewählte Wurfspur (Belohnungen, game/rewards.ts). */
@@ -109,6 +117,7 @@ export function createBus(): SceneBus {
     binEvents: [],
     lids: [],
     shotGuide: null,
+    held: null,
     clock: 0,
     trail: "standard",
     binSkin: "keiner",
@@ -197,6 +206,10 @@ export function setTrail(bus: SceneBus, trail: TrailId) {
 /** Reifen wurde durchflogen (für das Aufleuchten). */
 export function markRingPass(bus: SceneBus, ring: number) {
   bus.ringPass[ring] = bus.clock;
+}
+
+export function setHeld(bus: SceneBus, held: Held | null) {
+  bus.held = held;
 }
 
 export function setShotGuide(bus: SceneBus, guide: ShotGuide | null) {

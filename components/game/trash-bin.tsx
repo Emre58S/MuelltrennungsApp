@@ -56,6 +56,34 @@ const GEO = {
   label: new THREE.PlaneGeometry(0.6, 0.3),
 };
 
+/* ── Recycling-Zeichen (Entwurfs-Tonne) ───────────────────── */
+/** Drei Pfeile im Kreislauf: je einer entlang einer Seite eines Dreiecks. */
+function recycleShapes(r: number) {
+  const corner = (i: number) => {
+    const a = Math.PI / 2 + (i * 2 * Math.PI) / 3;
+    return new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r);
+  };
+  return [0, 1, 2].map((i) => {
+    const from = corner(i);
+    const side = corner(i + 1).sub(from);
+    const normal = new THREE.Vector2(-side.y, side.x).normalize();
+    /** Punkt: `along` auf der Seite (0…1), `out` quer dazu. */
+    const at = (along: number, out: number) =>
+      from.clone().addScaledVector(side, along).addScaledVector(normal, out * r);
+    return new THREE.Shape([
+      at(0.14, 0.17),
+      at(0.58, 0.17),
+      at(0.58, 0.34),
+      at(0.9, 0),
+      at(0.58, -0.34),
+      at(0.58, -0.17),
+      at(0.14, -0.17),
+    ]);
+  });
+}
+const EMBLEM = new THREE.ShapeGeometry(recycleShapes(0.2));
+const EMBLEM_Y = 0.98;
+
 /* ── Tonnen-Sticker (Belohnung, nur Optik) ─────────────────── */
 function starShape(r: number, inner: number) {
   const shape = new THREE.Shape();
@@ -120,6 +148,7 @@ export const TrashBin = memo(function TrashBin({
   label,
   openLid = false,
   flap,
+  emblem = false,
 }: {
   bin: BinDef;
   x: number;
@@ -134,6 +163,8 @@ export const TrashBin = memo(function TrashBin({
   /** Trickwürfe: Deckel klappt von selbst auf und zu (nach der Szenen-Uhr,
    *  genau wie die Physik). */
   flap?: LidFlap;
+  /** Neuer Entwurf (Hinterhof): glatte Front mit großem Recycling-Zeichen, Name darunter. */
+  emblem?: boolean;
 }) {
   const rootRef = useRef<THREE.Group>(null);
   const lidRef = useRef<THREE.Group>(null);
@@ -299,7 +330,9 @@ export const TrashBin = memo(function TrashBin({
   const zInset = frontZ(0.68) + 0.004;
   // Vor der Front-Platte: ihre Vorderseite liegt (mit Fase) ~0.018 vor zInset
   // und kippt mit der Neigung nach vorn – der Aufkleber sitzt knapp davor.
-  const labelZ = zInset + 0.024 + (LABEL_Y - 0.68) * Math.tan(TAPER);
+  const labelY = emblem ? 0.55 : LABEL_Y;
+  const labelZ = zInset + 0.024 + (labelY - 0.68) * Math.tan(TAPER);
+  const emblemZ = zInset + 0.026 + (EMBLEM_Y - 0.68) * Math.tan(TAPER);
   const stickerZ = zInset + 0.026 + (STICKER_Y - 0.68) * Math.tan(TAPER);
 
   return (
@@ -320,7 +353,7 @@ export const TrashBin = memo(function TrashBin({
 
         {/* Eingelassene Front + Griffleiste */}
         <group position={[0, 0.68, zInset]} rotation={[Math.PI / 2 + TAPER, 0, 0]}>
-          <mesh geometry={GEO.inset} material={mats.inset} />
+          <mesh geometry={GEO.inset} material={emblem ? mats.body : mats.inset} />
         </group>
         <mesh geometry={GEO.grip} material={mats.rim} position={[0, 1.36, frontZ(1.36) + 0.02]} />
         {labelMat && (
@@ -328,13 +361,17 @@ export const TrashBin = memo(function TrashBin({
             ref={labelRef}
             geometry={GEO.label}
             material={labelMat}
-            position={[0, LABEL_Y, labelZ]}
+            position={[0, labelY, labelZ]}
             rotation={[TAPER, 0, 0]}
+            scale={emblem ? 1.3 : 1}
             visible={false}
           />
         )}
 
         <mesh geometry={GEO.band} material={mats.band} position={[0, BAND_Y, 0]} />
+        {emblem && (
+          <mesh geometry={EMBLEM} material={SHARED.stickerBack} position={[0, EMBLEM_Y, emblemZ]} rotation={[TAPER, 0, 0]} />
+        )}
 
         {/* Sticker unten rechts auf der Front */}
         <group position={[0.2, STICKER_Y, stickerZ]} rotation={[TAPER, 0, 0.2]}>

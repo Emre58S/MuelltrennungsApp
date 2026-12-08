@@ -11,6 +11,7 @@ import * as Haptics from "expo-haptics";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 
+import { CURVE_REACH } from "@/game/curve-throw";
 import { type Item } from "@/constants/items";
 import {
   arcFor,
@@ -85,6 +86,7 @@ export const PreviewItem = memo(function PreviewItem({
   const aim = useRef(0);
   const lean = useRef(0);
   const pull = useRef(0);
+  const spin = useRef(0);
 
   useFrame((state, rawDelta) => {
     const g = ref.current;
@@ -116,6 +118,18 @@ export const PreviewItem = memo(function PreviewItem({
     const toX = guide ? guide.x : target?.x;
     const dirX = toX !== undefined ? THREE.MathUtils.clamp((toX - position.x) / 2, -1, 1) : 0;
     lean.current = THREE.MathUtils.damp(lean.current, dirX, 10, delta);
+
+    // Am Finger (Test-Level): folgt ihm und wirbelt mit Drall
+    const held = bus.current.held;
+    if (held) {
+      spin.current += held.curve * delta * 16;
+      g.scale.setScalar(scale * 1.06);
+      g.position.x = THREE.MathUtils.damp(g.position.x, held.x, 30, delta);
+      g.position.y = THREE.MathUtils.damp(g.position.y, held.y, 30, delta);
+      g.position.z = THREE.MathUtils.damp(g.position.z, held.z, 30, delta);
+      g.rotation.set(0.15, -0.3 - spin.current, -held.curve * 0.35);
+      return;
+    }
 
     // Auftauchen mit Überschwinger
     const pop = calm ? 1 : easeOutBack(Math.min(age.current / 0.3, 1));
@@ -712,7 +726,9 @@ export const ThrowLayer = memo(function ThrowLayer({
     else s.target.copy(openings[spec.binIndex] ?? start);
     // Kräftiger Wisch → flacherer Bogen (feste Bahn der klassischen Modi)
     s.arc = throwArc(start, s.target, spec.power ?? 1);
-    s.trail.forEach((v) => v.copy(start));
+    // Test-Level: Abwurf am Finger statt am festen Startpunkt
+    const origin = spec.from ? new THREE.Vector3(spec.from.x, spec.from.y, spec.from.z) : start;
+    s.trail.forEach((v) => v.copy(origin));
     s.head = 0;
     s.trailShown = true;
     const trail = trails.current[i];
@@ -721,7 +737,7 @@ export const ThrowLayer = memo(function ThrowLayer({
     // gewählte Wurfspur (Belohnungen)
     s.style = spec.ghost ? "standard" : spec.fire ? "fire" : spec.glow ? "glow" : bus.current.trail;
 
-    g.position.copy(start);
+    g.position.copy(origin);
     g.scale.setScalar(startScale);
     g.rotation.set(0, 0, 0);
     g.visible = true;
@@ -735,8 +751,10 @@ export const ThrowLayer = memo(function ThrowLayer({
       // Zielwurf/Trickwürfe: echter Wurf ab dem Loslassen – genau die Bahn der
       // Vorschau, dieselbe Rechnung wie in den Tests (game/physics.ts)
       // Gewicht: schwer = flacher, leicht = höher und windanfällig
-      s.flightT = lobVelocity(vel, start, s.target, spec.feel?.loft ?? 1);
-      s.ball = freshBall(start, vel, bus.current.clock, spec.feel?.drift ?? 1);
+      s.flightT = lobVelocity(vel, origin, s.target, spec.feel?.loft ?? 1);
+      s.ball = freshBall(origin, vel, bus.current.clock, spec.feel?.drift ?? 1);
+      // Drall: biegt bis zum Ziel um bis zu CURVE_REACH zur Seite ab
+      if (spec.curve) s.ball.curve = (spec.curve * 2 * CURVE_REACH) / (s.flightT * s.flightT);
       s.phase = "physics";
     }
 
@@ -768,6 +786,7 @@ export const ThrowLayer = memo(function ThrowLayer({
     );
     // Drehen passend zur Bewegung (rollt am Boden in Laufrichtung)
     g.rotation.x += (ball.v.z * 2.5 + 2) * delta;
+    if (spec.curve) g.rotation.y -= spec.curve * 18 * delta;
     g.rotation.z -= ball.v.x * 2.5 * delta;
     if (s.counted && s.age >= s.flightT) {
       s.counted = false;

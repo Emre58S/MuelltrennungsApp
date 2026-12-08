@@ -17,7 +17,7 @@ import { ParcoursRound } from "@/components/game/parcours-round";
 import { SprintRound } from "@/components/game/sprint-round";
 import { TrickRound } from "@/components/game/trick-round";
 import { getStation, nextStation, parseFreeBins, stationMode } from "@/game/campaign";
-import { dailyTrick, KITCHEN_PARCOURS_WIP, PARCOURS, randomTrick, TRICK_LEVELS } from "@/game/trick-levels";
+import { BACKYARD_PREVIEW, dailyTrick, KITCHEN_PARCOURS_WIP, PARCOURS, randomTrick, TRICK_LEVELS } from "@/game/trick-levels";
 import { type GameMode } from "@/constants/modes";
 import { useAppTheme } from "@/providers/app-settings";
 import { goHome } from "@/utils/nav";
@@ -153,7 +153,7 @@ export default function GameScreen() {
     ? randomTrick(randomSeed)
     : isTrick && daily
       ? dailyTrick(trickDay)
-      : (TRICK_LEVELS.find((l) => l.id === trickLevel) ?? TRICK_LEVELS[0]);
+      : ([...TRICK_LEVELS, BACKYARD_PREVIEW].find((l) => l.id === trickLevel) ?? TRICK_LEVELS[0]);
   return (
     <GestureHandlerRootView
       style={[styles.root, { backgroundColor: colors.bg }]}

@@ -134,7 +134,7 @@ export type TrickLevel = {
   /** Kurze Aufgabe, z. B. „Durch den Reifen“. */
   task: TranslationKey;
   /** Kulisse der Runde (Standard: Hauswand). Die Küche ist eine eigene Welt. */
-  scene?: "haus" | "kueche" | "buero" | "hof" | "strasse";
+  scene?: "haus" | "kueche" | "buero" | "hof" | "strasse" | "hinterhof";
 };
 
 /** Windrad mit 4 Flügeln; Nabe seitlich der Wurfbahn, die Flügel kreuzen sie. */
@@ -237,6 +237,18 @@ const TRAMP_SIDE = 1.28;
 
 /** Tonne fährt auf dich zu und zurück (0 … 1,7 vor der Reihe). */
 const ROLL: BinSlide = { axis: "z", amp: 0.85, shift: 0.85, period: 3.4 };
+
+/** Beispiel-Level im neuen Entwurf (Hinterhof, ohne Hindernis) – bewusst NICHT in der Liste,
+ *  nur per Link /runde?mode=trick&level=99 zum Ansehen. */
+export const BACKYARD_PREVIEW: TrickLevel = {
+  id: 99,
+  target: 2,
+  props: [],
+  requires: [],
+  bonus: "swish",
+  task: "trick.task.backyard",
+  scene: "hinterhof",
+};
 
 export const TRICK_LEVELS: TrickLevel[] = [
   // ── Leicht ──

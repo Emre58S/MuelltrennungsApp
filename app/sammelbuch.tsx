@@ -26,7 +26,7 @@ import { ItemPreview3D } from "@/components/game/item-preview";
 import { EMPTY_ITEM_STAT, getItemStats, type ItemStat, type ItemStats } from "@/utils/storage";
 import { goldCount, MEDAL_AT, MEDAL_ICON, medalFor, nextMedal } from "@/game/mastery";
 
-const CATEGORY_BIN: Record<Category, BinKey> = {
+export const CATEGORY_BIN: Record<Category, BinKey> = {
   Biomüll: "bio",
   "Gelber Sack": "gelb",
   Restmüll: "rest",
@@ -40,7 +40,7 @@ const SECTIONS: Category[] = ["Biomüll", "Gelber Sack", "Restmüll", "Papier", 
 
 type Mastery = "mastered" | "practice" | "known";
 
-function masteryOf(stat: ItemStat): Mastery {
+export function masteryOf(stat: ItemStat): Mastery {
   if (stat.streak >= 4) return "mastered";
   if (stat.wrong > stat.correct || (stat.lastWrong > 0 && stat.streak < 2)) return "practice";
   return "known";

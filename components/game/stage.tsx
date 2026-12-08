@@ -12,10 +12,11 @@ import { useFrame } from "@react-three/fiber/native";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 
+import { BACKYARD_SKY, BackyardScene } from "./backyard";
 import { lowpoly } from "./materials";
 import { Baked } from "./model-cache";
 
-export type SceneKind = "haus" | "ziegel" | "garten" | "kueche" | "buero" | "hof" | "strasse";
+export type SceneKind = "haus" | "ziegel" | "garten" | "kueche" | "buero" | "hof" | "strasse" | "hinterhof";
 /** Szenen, die von Runde zu Runde wechseln. Die Küche gibt es nur, wenn ein Trick-Level sie verlangt. */
 const ORDER: SceneKind[] = ["haus", "ziegel", "garten"];
 let counter = 0;
@@ -945,7 +946,11 @@ export const Stage = memo(function Stage({
   const [weather] = useState<Weather>(() =>
     !calm && Math.random() < RAIN_CHANCE ? "rain" : "clear",
   );
-  const p = useMemo(() => (weather === "rain" ? overcast(LIGHT) : LIGHT), [weather]);
+  const p = useMemo(() => {
+    // Hinterhof: kräftig blauer Himmel wie im Entwurf, immer trocken
+    if (scene === "hinterhof") return { ...LIGHT, skyTop: BACKYARD_SKY.top, skyHorizon: BACKYARD_SKY.horizon };
+    return weather === "rain" ? overcast(LIGHT) : LIGHT;
+  }, [weather, scene]);
   const garden = scene === "garten";
 
   // Drinnen: kein Himmel, kein Wetter – Küche mit Fliesenboden oder Büro mit Teppichfliesen
@@ -1000,37 +1005,43 @@ export const Stage = memo(function Stage({
         shadow-bias={-0.0006}
       />
 
-      {/* Boden: Rasen + heller Platz (Garten) bzw. Gehweg-Platten (Wand-Szenen) */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, -4]} material={lowpoly(p.grass)} receiveShadow>
-        <planeGeometry args={[60, 40]} />
-      </mesh>
-      {garden ? (
-        <mesh
-          rotation={[-Math.PI / 2, 0, Math.PI / 8]}
-          position={[0, 0.01, 0.4]}
-          scale={[1.6, 1, 1]}
-          material={lowpoly(p.ground)}
-          receiveShadow
-        >
-          <circleGeometry args={[3.1, 8]} />
-        </mesh>
-      ) : (
+      {/* Der Hinterhof bringt seinen eigenen Boden mit (zwei Böden übereinander flackern) */}
+      {scene !== "hinterhof" && (
         <>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 2.5]} material={lowpoly(p.ground)} receiveShadow>
-            <planeGeometry args={[30, 10]} />
+          {/* Boden: Rasen + heller Platz (Garten) bzw. Gehweg-Platten (Wand-Szenen) */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, -4]} material={lowpoly(p.grass)} receiveShadow>
+            <planeGeometry args={[60, 40]} />
           </mesh>
-          {[-1.2, 0.9, 3].map((z) => (
-            <mesh key={z} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.014, z]} material={lowpoly(p.groundLine)}>
-              <planeGeometry args={[30, 0.04]} />
+          {garden ? (
+            <mesh
+              rotation={[-Math.PI / 2, 0, Math.PI / 8]}
+              position={[0, 0.01, 0.4]}
+              scale={[1.6, 1, 1]}
+              material={lowpoly(p.ground)}
+              receiveShadow
+            >
+              <circleGeometry args={[3.1, 8]} />
             </mesh>
-          ))}
+          ) : (
+            <>
+              <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 2.5]} material={lowpoly(p.ground)} receiveShadow>
+                <planeGeometry args={[30, 10]} />
+              </mesh>
+              {[-1.2, 0.9, 3].map((z) => (
+                <mesh key={z} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.014, z]} material={lowpoly(p.groundLine)}>
+                  <planeGeometry args={[30, 0.04]} />
+                </mesh>
+              ))}
+            </>
+          )}
         </>
       )}
 
       {/* Kulisse gebacken: wenige Zeichenaufrufe statt Dutzender */}
       <Baked>
-        {!garden && <PavingJoints p={p} />}
-        {!garden && <Gully />}
+        {!garden && scene !== "hinterhof" && <PavingJoints p={p} />}
+        {!garden && scene !== "hinterhof" && <Gully />}
+        {scene === "hinterhof" && <BackyardScene />}
         {scene === "haus" && <HouseScene p={p} />}
         {scene === "ziegel" && <BrickScene p={p} />}
         {scene === "hof" && <YardScene p={p} />}
@@ -1039,7 +1050,7 @@ export const Stage = memo(function Stage({
       </Baked>
 
       <Clouds color={p.cloud} calm={calm} />
-      {weather === "rain" && !calm && <Rain />}
+      {weather === "rain" && !calm && scene !== "hinterhof" && <Rain />}
     </>
   );
 });

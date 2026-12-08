@@ -68,6 +68,11 @@ function byKey(key: BinKey): BinDef {
 /** Die Grund-Tonnen (Level 1, Tagesaufgabe, Menü). */
 export const STANDARD_BINS: BinDef[] = (["bio", "gelb", "rest"] as const).map(byKey);
 
+/** Test-Tonnen des Hinterhof-Levels: kräftige Farben wie im neuen Entwurf (Bio grün). */
+export const BACKYARD_BINS: BinDef[] = (
+  [["bio", "#2FA23A"], ["papier", "#1B6FE0"], ["gelb", "#FFC41F"]] as const
+).map(([key, color]) => ({ ...byKey(key), color, colorLight: light(color) }));
+
 /** Welche 3 Tonnen in welcher Szene stehen (links → rechts). */
 const SCENE_BINS: Record<SceneKind, BinKey[]> = {
   haus: ["bio", "gelb", "rest"],
@@ -81,6 +86,8 @@ const SCENE_BINS: Record<SceneKind, BinKey[]> = {
   hof: ["bio", "gelb", "rest"],
   // Straße (Trickwürfe): die Grund-Tonnen
   strasse: ["bio", "gelb", "rest"],
+  // Hinterhof (Trickwürfe, neuer Entwurf): Farben siehe BACKYARD_BINS
+  hinterhof: ["bio", "papier", "gelb"],
 };
 
 /** Ab Level 7: Haus-Szene mit Sondermüll statt Bio (Bio bleibt im Garten). */

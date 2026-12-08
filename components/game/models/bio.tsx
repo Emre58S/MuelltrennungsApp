@@ -5,7 +5,6 @@ import * as B from "./bio-shapes";
 import { G, Part } from "./shared";
 import { type V3 } from "./shared";
 
-/** Umriss einer Kaffeefiltertüte (unten schmal, oben breit). */
 // Umriss einer Brotscheibe (oben breit gewölbt)
 const BREAD_SLICE = [
   -0.18, -0.18, 0.18, -0.18, 0.19, 0.04, 0.24, 0.09, 0.23, 0.15, 0.16, 0.2,
@@ -208,9 +207,10 @@ export function renderBioModel(key: string, name: string) {
           </group>
         );
       }
-      const c1 = isCarrot ? "#F97316" : "#C2860A";
-      const c2 = isCarrot ? "#FB923C" : "#A16207";
-      const c3 = isCarrot ? "#EA580C" : "#D9A441";
+      // Ersatz für andere Schalen (alle bekannten haben oben ein eigenes Modell)
+      const c1 = "#C2860A";
+      const c2 = "#A16207";
+      const c3 = "#D9A441";
 
       return (
         <group rotation={[0.28, 0.2, -0.3]}>

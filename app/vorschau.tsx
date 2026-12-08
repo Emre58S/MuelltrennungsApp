@@ -13,11 +13,23 @@ import { ITEMS } from "@/constants/items";
 import { ITEM_IMAGE_BG } from "@/constants/item-images";
 
 export default function VorschauScreen() {
-  const { i } = useLocalSearchParams<{ i?: string }>();
+  const { i, cut } = useLocalSearchParams<{ i?: string; cut?: string }>();
   const { width } = useWindowDimensions();
   if (!__DEV__) return null;
   const item = ITEMS[Number(i ?? 0)];
   if (!item) return null;
+  // Freistellen (tools/book-item-shots.mjs): dasselbe Bild vor Schwarz und vor Weiß nebeneinander
+  if (cut)
+    return (
+      <View style={{ flexDirection: "row" }}>
+        {["#000000", "#FFFFFF"].map((color) => (
+          <View key={color} style={{ backgroundColor: color }}>
+            <ItemPreview3D item={item} size={width / 2} background={color} calm label={item.name} />
+          </View>
+        ))}
+        <Text style={{ position: "absolute", top: 2000, left: 0 }}>{`vorschau bereit ${item.name}`}</Text>
+      </View>
+    );
   return (
     <View style={{ flex: 1, backgroundColor: ITEM_IMAGE_BG }}>
       <ItemPreview3D item={item} size={width} background={ITEM_IMAGE_BG} calm label={item.name} />

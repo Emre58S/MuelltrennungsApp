@@ -350,6 +350,7 @@ export function GameRound({
   /** Rückfrage „Runde beenden?“ offen – die Uhr hält solange an. */
   const [asking, setAsking] = useState(false);
   const [mistakes, setMistakes] = useState<Mistake[]>([]);
+  const [newItems, setNewItems] = useState<Item[]>([]);
   // Ergebnis pro Wurf (nur Tagesaufgabe: für die Teilen-Kästchen)
   const [results, setResults] = useState<HitResult[]>([]);
   const [xpEarned, setXpEarned] = useState(0);
@@ -756,6 +757,8 @@ export function GameRound({
     itemStats.current[ts.item.name] = ts.hit
       ? { ...old, correct: old.correct + 1, streak: old.streak + 1 }
       : { ...old, wrong: old.wrong + 1, streak: 0, lastWrong: Date.now() };
+    // Zum ersten Mal richtig → neu im Sammelbuch (Rundenende)
+    if (ts.hit && old.correct === 0) setNewItems((n) => [...n, ts.item]);
     // Neue Medaille für diesen Gegenstand? Gold zählt für neue Wurfspuren
     const medal = ts.hit ? medalUp(old.correct, old.correct + 1) : null;
     if (medal) {
@@ -1349,6 +1352,7 @@ export function GameRound({
             missionsDone={roundMissions}
             chestEarned={chestEarned}
             newBins={unlockedBins}
+            newItems={newItems}
             rewardText={starReward}
             daily={daily}
             station={station}
