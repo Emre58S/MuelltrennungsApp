@@ -8,8 +8,11 @@
 const MIN_TURNS = 0.75;
 /** Ab so viel Drehung ist der Drall voll. */
 const FULL_TURNS = 1.5;
-/** So lange ohne Drehen (ms) verfliegt der Drall. */
-const SPIN_HOLD = 900;
+/** So lange nach dem letzten Kreisen (ms) bleibt der Drall voll … */
+const SPIN_HOLD = 300;
+/** … und so lange (ms) verfliegt er dann ganz: Wer kreist, kurz pausiert und gerade
+ *  wirft, bekommt keine Kurve. Der Gegenstand dreht sich nur, solange man kreist. */
+const SPIN_FADE = 300;
 /** Der Schnipp ist höchstens das letzte Stück dieser Dauer (ms). */
 const FLICK_WINDOW = 250;
 /** So lange still vor dem Loslassen (ms) = kein Schnipp. */
@@ -49,11 +52,14 @@ export function addSample(swirl: Swirl, x: number, y: number, t: number) {
   if (samples.length > 40) samples.shift();
 }
 
-/** Drall −1 … 1 (+ = im Uhrzeigersinn = Kurve nach rechts), 0 = keiner. */
+/** Drall −1 … 1 (+ = im Uhrzeigersinn = Kurve nach rechts), 0 = keiner. Er schwächt sich
+ *  ab, sobald das Kreisen aufhört, und ist nach SPIN_HOLD + SPIN_FADE ms ganz weg. */
 export function curveOf(swirl: Swirl, now: number): number {
   const turns = Math.abs(swirl.turn) / (Math.PI * 2);
-  if (turns < MIN_TURNS || now - swirl.turnedAt > SPIN_HOLD) return 0;
-  return Math.sign(swirl.turn) * Math.min(turns / FULL_TURNS, 1);
+  const idle = now - swirl.turnedAt;
+  if (turns < MIN_TURNS || idle >= SPIN_HOLD + SPIN_FADE) return 0;
+  const fade = idle <= SPIN_HOLD ? 1 : 1 - (idle - SPIN_HOLD) / SPIN_FADE;
+  return Math.sign(swirl.turn) * Math.min(turns / FULL_TURNS, 1) * fade;
 }
 
 /** Der Schnipp: das letzte Stück, in dem der Finger nach oben lief, mit Tempo

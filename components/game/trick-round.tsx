@@ -184,6 +184,15 @@ export function TrickRound({
   const input = useRef(createThrowInput());
   // Test-Level: Gegenstand greifen, drehen, schnippen (game/curve-throw.ts)
   const swirl = useRef<Swirl | null>(null);
+  /** Hält der Finger still, kommt keine Bewegung an – dieser Takt lässt den Drall trotzdem ausklingen. */
+  const holdAt = useRef<{ x: number; y: number } | null>(null);
+  const holdTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stopHold = () => {
+    if (holdTimer.current) clearInterval(holdTimer.current);
+    holdTimer.current = null;
+    holdAt.current = null;
+  };
+  useEffect(() => stopHold, []);
   const thrownCurve = useRef(0);
   const sparkAt = useRef(0);
   const attemptsRef = useRef(0);
@@ -451,6 +460,15 @@ export function TrickRound({
         beginThrow(input.current, Date.now());
         setLidsUp(true);
         setHeld(bus.current, { ...fingerPoint(layout, screenW, screenH, x, y), curve: 0 });
+        // Drehung nur, solange man kreist: Bleibt der Finger still, klingt der Drall aus
+        stopHold();
+        holdAt.current = { x, y };
+        holdTimer.current = setInterval(() => {
+          const sw = swirl.current;
+          const at = holdAt.current;
+          if (!sw || !at) return;
+          setHeld(bus.current, { ...fingerPoint(layout, screenW, screenH, at.x, at.y), curve: curveOf(sw, Date.now()) });
+        }, 60);
       },
       move: (x, y) => {
         const s = swirl.current;
@@ -460,6 +478,7 @@ export function TrickRound({
         addSample(s, x, y, now);
         const curve = curveOf(s, now);
         const point = fingerPoint(layout, screenW, screenH, x, y);
+        holdAt.current = { x, y };
         setHeld(bus.current, { ...point, curve });
         if (curve && !had) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
         // Funkeln zeigt: jetzt hat er Drall
@@ -472,6 +491,7 @@ export function TrickRound({
         const s = swirl.current;
         if (!s) return;
         swirl.current = null;
+        stopHold();
         setHeld(bus.current, null);
         const last = s.samples[s.samples.length - 1];
         const flick = flickSegment(s, Date.now());

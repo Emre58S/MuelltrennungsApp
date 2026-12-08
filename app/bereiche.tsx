@@ -165,7 +165,7 @@ export default function BereicheScreen() {
           stars={starTotal}
           hint={hint}
         />
-        <AreaPager index={index} onIndexChange={select} reduceMotion={reduceMotion}>
+        <AreaPager index={index} onIndexChange={select} reduceMotion={reduceMotion} swipeEnabled={AREA_ORDER[index] !== "regal"}>
           {[
             () => <KampagneScreen />,
             () => <OnlineScreen />,

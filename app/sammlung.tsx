@@ -18,7 +18,7 @@ import { useI18n } from "@/providers/app-settings";
 import { getChests } from "@/utils/storage";
 
 import { RewardsPanel } from "./belohnungen";
-import { BookPanel } from "./sammelbuch";
+import { BookInShelf } from "./buch";
 
 type Tab = "book" | "rewards" | "today";
 
@@ -62,7 +62,7 @@ export default function SammlungScreen() {
           { value: "today", label: t("regal.tab.today"), dot: chestWaiting && tab !== "today", dotLabel: t("chest.open") },
         ]}
       />
-      {tab === "book" ? <BookPanel /> : tab === "rewards" ? <RewardsPanel /> : <TodayPanel />}
+      {tab === "book" ? <BookInShelf /> : tab === "rewards" ? <RewardsPanel /> : <TodayPanel />}
     </HubScreen>
   );
 }

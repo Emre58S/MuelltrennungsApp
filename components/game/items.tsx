@@ -121,8 +121,15 @@ export const PreviewItem = memo(function PreviewItem({
 
     // Am Finger (Test-Level): folgt ihm und wirbelt mit Drall
     const held = bus.current.held;
+    // Losgelassen: Dreh-Winkel vergessen – der nächste Gegenstand liegt wieder gerade in der Hand
+    if (!held) spin.current = 0;
     if (held) {
-      spin.current += held.curve * delta * 16;
+      if (Math.abs(held.curve) > 0.01) spin.current += held.curve * delta * 16;
+      else {
+        // Ohne Drall dreht er sich zurück auf die gerade Stellung (nächste ganze Umdrehung)
+        const home = Math.round(spin.current / (Math.PI * 2)) * Math.PI * 2;
+        spin.current = THREE.MathUtils.damp(spin.current, home, 9, delta);
+      }
       g.scale.setScalar(scale * 1.06);
       g.position.x = THREE.MathUtils.damp(g.position.x, held.x, 30, delta);
       g.position.y = THREE.MathUtils.damp(g.position.y, held.y, 30, delta);

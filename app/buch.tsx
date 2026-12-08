@@ -6,6 +6,7 @@
 
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { router, useFocusEffect } from "expo-router";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import { Animated, Easing, type ImageStyle, Pressable, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from "react-native";
@@ -15,7 +16,7 @@ import { tapHaptic } from "@/components/ui/press";
 import { ItemPreview3D } from "@/components/game/item-preview";
 import { BOOK_IMAGES } from "@/constants/book-images";
 import { ITEM_IMAGE_BG, ITEM_IMAGES } from "@/constants/item-images";
-import { type Item, ITEMS } from "@/constants/items";
+import { type Category, type Item, ITEMS } from "@/constants/items";
 import { BinColors } from "@/constants/theme";
 import { MEDAL_ICON, medalFor } from "@/game/mastery";
 import { type TranslationKey } from "@/i18n";
@@ -30,7 +31,20 @@ const BACKGROUND = require("../assets/book/hintergrund.png");
 const WIDTH = 390;
 const HEIGHT = 844;
 const PER_PAGE = 12;
-const PAGES = Math.ceil(ITEMS.length / PER_PAGE);
+
+/** Reihenfolge der Kapitel: erst die drei Grund-Tonnen wie im Spiel, dann die freischaltbaren. */
+const CATEGORY_ORDER: Category[] = ["Biomüll", "Gelber Sack", "Restmüll", "Papier", "Glas", "Sondermüll"];
+
+/** Jede Doppelseite gehört genau einer Tonne. Hat eine Tonne mehr als 12 Gegenstände,
+ *  wird sie gleichmäßig auf mehrere Seiten verteilt (nicht 12 + 3). */
+type BookPage = { category: Category; items: Item[]; part: number; parts: number };
+const BOOK_PAGES: BookPage[] = CATEGORY_ORDER.flatMap((category) => {
+  const all = ITEMS.filter((i) => i.category === category);
+  const parts = Math.max(1, Math.ceil(all.length / PER_PAGE));
+  const size = Math.ceil(all.length / parts);
+  return Array.from({ length: parts }, (_, part) => ({ category, items: all.slice(part * size, (part + 1) * size), part, parts }));
+}).filter((p) => p.items.length > 0);
+const PAGES = BOOK_PAGES.length;
 
 const NAVY = "#3E4D72";
 const NAVY_DARK = "#232E4B";
@@ -51,9 +65,25 @@ const BOOK: [number, number] = [0, 194];
 const LEFT: Box = [16, 204, 178, 314];
 const RIGHT: Box = [196, 204, 178, 314];
 
+/** Eigene Seite (Knopf „Regal“ auf dem Startschirm): ganzer Bildschirm mit Garten und Kopf. */
 export default function BookScreen() {
+  return <Book />;
+}
+
+/** Im Regal (untere Leiste): nur das Buch – ohne Kopf, Garten und Zurück-Knopf, eingepasst in die Breite. */
+export function BookInShelf() {
+  return <Book embedded />;
+}
+
+/** Ausschnitt des Entwurfs im Regal: vom Fortschrittsbalken bis unter den Wissens-Kasten. */
+const SHELF_TOP = 118;
+const SHELF_HEIGHT = 636;
+/** Rand links und rechts im Regal (wie HubScreen: Spacing.md + 4). */
+const SHELF_MARGIN = 20;
+
+function Book({ embedded = false }: { embedded?: boolean }) {
   const window = useWindowDimensions();
-  const s = Math.min(window.width / WIDTH, window.height / HEIGHT);
+  const s = embedded ? (window.width - SHELF_MARGIN * 2) / WIDTH : Math.min(window.width / WIDTH, window.height / HEIGHT);
   /** Lage im Entwurf → Style. `inside` = Ecke des umgebenden Teils. */
   const at = ([x, y, width, height]: Box, inside: [number, number] = [0, 0]): ViewStyle => ({
     position: "absolute",
@@ -95,7 +125,7 @@ export default function BookScreen() {
 
   const known = (item: Item) => (stats[item.name]?.correct ?? 0) > 0;
   const found = ITEMS.filter(known).length;
-  const itemsOf = (p: number) => ITEMS.slice(p * PER_PAGE, (p + 1) * PER_PAGE);
+  const itemsOf = (p: number) => BOOK_PAGES[p].items;
   /** Ohne Auswahl: der erste entdeckte Gegenstand der Seite. */
   const selectedOf = (p: number) => {
     const items = itemsOf(p);
@@ -113,13 +143,18 @@ export default function BookScreen() {
   const rustle = () => sfx("swish", { volume: 0.25, rate: 1.5 });
   /** Blatt von `from` (0…1) zu Ende fallen lassen: weiter auf die neue Seite oder zurück. */
   const settle = (to: number, commit: boolean, from: number) => {
+    // Papier beschleunigt, schwingt über die Mitte und setzt sanft auf; zurückfallen geht schneller
     Animated.timing(turned, {
       toValue: commit ? 1 : 0,
-      duration: 80 + 340 * (commit ? 1 - from : from),
-      easing: Easing.out(Easing.quad),
+      duration: commit ? 140 + 480 * (1 - from) : 80 + 260 * from,
+      easing: commit ? Easing.inOut(Easing.cubic) : Easing.out(Easing.quad),
       useNativeDriver: true,
     }).start(() => {
-      if (commit) setPage(to);
+      if (commit) {
+        setPage(to);
+        // leises Aufsetzen des Blatts
+        sfx("tap", { volume: 0.18, rate: 0.8 });
+      }
       setFlip(null);
     });
   };
@@ -249,6 +284,34 @@ export default function BookScreen() {
             </Pressable>
           );
         })}
+        {/* Kapitel: diese Doppelseite gehört einer Tonne – Farbe, Name, wie viele entdeckt */}
+        {(() => {
+          const page = BOOK_PAGES[p];
+          const binKey = CATEGORY_BIN[page.category];
+          const bin = BinColors[binKey];
+          const total = ITEMS.filter((i) => i.category === page.category);
+          const got = total.filter(known).length;
+          const name = t(`bin.${binKey}` as TranslationKey);
+          return (
+            <View
+              accessible
+              accessibilityLabel={`${name}, ${got} / ${total.length}`}
+              style={[at([23, 462, 164, 30], origin), styles.center, styles.row, { borderRadius: 10 * s, backgroundColor: bin.fill, gap: 6 * s }]}
+            >
+              <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit style={[font(12, TITLE, bin.on), styles.upper, { flexShrink: 1 }]}>
+                {name}
+              </Text>
+              <Text allowFontScaling={false} style={font(12, TITLE, bin.on)}>
+                {got}/{total.length}
+              </Text>
+              {page.parts > 1 && (
+                <Text allowFontScaling={false} style={[font(10.5, BODY, bin.on), { opacity: 0.85 }]}>
+                  · {page.part + 1}/{page.parts}
+                </Text>
+              )}
+            </View>
+          );
+        })()}
         <Text allowFontScaling={false} style={[font(11, BODY, SAND_DARK), at([25, 498, 60, 16], origin)]}>
           {p * 2 + 1}
         </Text>
@@ -307,6 +370,10 @@ export default function BookScreen() {
   /** Das Blatt beim Umblättern: dreht um die Kante am Falz; `half` = erste oder zweite Hälfte. */
   const leaf = (box: Box, content: ReactNode, rotate: [string, string], origin: "left" | "right", half: 0 | 1) => {
     const input = half ? [0.5, 1] : [0, 0.5];
+    // 0 = liegt flach … 1 = steht senkrecht am Falz (Licht, Wölbung und Schatten hängen daran)
+    const sweep = turned.interpolate({ inputRange: input, outputRange: half ? [1, 0] : [0, 1], extrapolate: "clamp" });
+    // Das freie Ende hängt nach, solange das Blatt steht: leicht geneigt und gestaucht
+    const lean = origin === "left" ? "-2.2deg" : "2.2deg";
     return (
       <Animated.View
         pointerEvents="none"
@@ -317,46 +384,75 @@ export default function BookScreen() {
             borderRadius: 14 * s,
             transformOrigin: origin,
             opacity: turned.interpolate({ inputRange: [0, 0.499, 0.5, 1], outputRange: half ? [0, 0, 1, 1] : [1, 1, 0, 0] }),
-            transform: [{ perspective: 1100 }, { rotateY: turned.interpolate({ inputRange: input, outputRange: rotate, extrapolate: "clamp" }) }],
+            transform: [
+              { perspective: 1000 },
+              { rotateY: turned.interpolate({ inputRange: input, outputRange: rotate, extrapolate: "clamp" }) },
+              { rotateZ: sweep.interpolate({ inputRange: [0, 1], outputRange: ["0deg", lean] }) },
+              { scaleY: sweep.interpolate({ inputRange: [0, 1], outputRange: [1, 0.965] }) },
+            ],
           },
         ]}
       >
         {content}
-        {/* Schatten auf dem Blatt, am stärksten, wenn es senkrecht steht */}
-        <Animated.View
-          style={[
-            StyleSheet.absoluteFill,
-            { backgroundColor: "#5A3818", borderRadius: 14 * s, opacity: turned.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0.32, 0] }) },
-          ]}
+        {/* Licht und Schatten: zum Falz hin dunkel, zum freien Rand heller – am stärksten, wenn das Blatt steht */}
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: sweep }]}>
+          <LinearGradient
+            colors={origin === "left" ? ["rgba(90,56,24,0.55)", "rgba(90,56,24,0.12)", "rgba(255,255,255,0.35)"] : ["rgba(255,255,255,0.35)", "rgba(90,56,24,0.12)", "rgba(90,56,24,0.55)"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={[StyleSheet.absoluteFill, { borderRadius: 14 * s }]}
+          />
+        </Animated.View>
+      </Animated.View>
+    );
+  };
+  /** Schatten, den das blätternde Blatt auf die Seiten darunter wirft (am Falz entlang). */
+  const castShadow = (side: "left" | "right") => {
+    const width = LEFT[2] * 0.55;
+    // links: die Hälfte zum Falz hin (rechter Teil der linken Seite); rechts: gleich hinter dem Falz
+    const x = side === "left" ? LEFT[0] + LEFT[2] - width : RIGHT[0];
+    return (
+      <Animated.View
+        pointerEvents="none"
+        style={[at([x, LEFT[1], width, LEFT[3]], BOOK), { opacity: turned.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0.7, 0] }) }]}
+      >
+        <LinearGradient
+          colors={side === "left" ? ["rgba(60,36,12,0)", "rgba(60,36,12,0.4)"] : ["rgba(60,36,12,0.4)", "rgba(60,36,12,0)"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={StyleSheet.absoluteFill}
         />
       </Animated.View>
     );
   };
 
-  return (
-    <View style={styles.root}>
-      <View style={[styles.stage, { width: WIDTH * s, height: HEIGHT * s }]}>
-        <Image source={BACKGROUND} contentFit="fill" style={StyleSheet.absoluteFill as ImageStyle} />
+  const stage = (
+      <View style={[styles.stage, { width: WIDTH * s, height: HEIGHT * s }, embedded && { marginTop: -SHELF_TOP * s }]}>
+        {!embedded && <Image source={BACKGROUND} contentFit="fill" style={StyleSheet.absoluteFill as ImageStyle} />}
 
-        {/* Kopf */}
-        {arrow([16, 56, 54, 59], "chevron-left", t("common.back"), () => (router.canGoBack() ? router.back() : router.replace("/start")))}
-        <View style={[at([88, 59, 183, 51]), styles.navy, { borderRadius: 24 * s, borderBottomWidth: 5 * s }]}>
-          <Text accessibilityRole="header" allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit style={font(23, TITLE, "#FFFFFF")}>
-            {t("book.title")}
-          </Text>
-        </View>
-        <View
-          accessible
-          accessibilityLabel={`${t("common.stars")}: ${stars}`}
-          style={[at([279, 60, 95, 47]), styles.navy, styles.row, { borderRadius: 23 * s, borderBottomWidth: 5 * s, gap: 8 * s }]}
-        >
-          <Text allowFontScaling={false} style={font(24, TITLE, "#FFC93C")}>
-            ★
-          </Text>
-          <Text allowFontScaling={false} numberOfLines={1} style={font(21, TITLE, "#FFFFFF")}>
-            {stars}
-          </Text>
-        </View>
+        {/* Kopf (im Regal gibt es die Kopfzeile der Hülle) */}
+        {!embedded && arrow([16, 56, 54, 59], "chevron-left", t("common.back"), () => (router.canGoBack() ? router.back() : router.replace("/start")))}
+        {!embedded && (
+          <View style={[at([88, 59, 183, 51]), styles.navy, { borderRadius: 24 * s, borderBottomWidth: 5 * s }]}>
+            <Text accessibilityRole="header" allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit style={font(23, TITLE, "#FFFFFF")}>
+              {t("book.title")}
+            </Text>
+          </View>
+        )}
+        {!embedded && (
+          <View
+            accessible
+            accessibilityLabel={`${t("common.stars")}: ${stars}`}
+            style={[at([279, 60, 95, 47]), styles.navy, styles.row, { borderRadius: 23 * s, borderBottomWidth: 5 * s, gap: 8 * s }]}
+          >
+            <Text allowFontScaling={false} style={font(24, TITLE, "#FFC93C")}>
+              ★
+            </Text>
+            <Text allowFontScaling={false} numberOfLines={1} style={font(21, TITLE, "#FFFFFF")}>
+              {stars}
+            </Text>
+          </View>
+        )}
 
         {/* Fortschritt */}
         <View
@@ -410,6 +506,22 @@ export default function BookScreen() {
                 </>
               ))}
 
+            {/* Schatten des Blatts auf den Seiten darunter und die Papierkante, wenn es senkrecht steht */}
+            {flip && (
+              <>
+                {castShadow("left")}
+                {castShadow("right")}
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    at([192, 204, 4, 314], BOOK),
+                    styles.edge,
+                    { opacity: turned.interpolate({ inputRange: [0, 0.38, 0.5, 0.62, 1], outputRange: [0, 0, 1, 0, 0] }) },
+                  ]}
+                />
+              </>
+            )}
+
             {/* Falz in der Mitte: weicher Schatten zu beiden Seiten */}
             {[
               [183, 24, 0.04],
@@ -451,8 +563,12 @@ export default function BookScreen() {
           </View>
         </View>
       </View>
-    </View>
   );
+  if (embedded)
+    return (
+      <View style={{ width: WIDTH * s, height: SHELF_HEIGHT * s, overflow: "hidden", alignSelf: "center" }}>{stage}</View>
+    );
+  return <View style={styles.root}>{stage}</View>;
 }
 
 const styles = StyleSheet.create({
@@ -469,6 +585,7 @@ const styles = StyleSheet.create({
   sand: { backgroundColor: SAND, borderColor: SAND_DARK },
   track: { backgroundColor: CREAM, overflow: "hidden" },
   page: { backgroundColor: CREAM, overflow: "hidden" },
+  edge: { backgroundColor: "#F6ECD0", borderLeftWidth: 1, borderRightWidth: 1, borderColor: "#C9AE74" },
   cover: { backgroundColor: WOOD, borderColor: "#5F3D1E" },
   corner: { backgroundColor: "#E8B64A", borderColor: "#B98521" },
   ribbon: { backgroundColor: "#D9503F", borderBottomLeftRadius: 7, borderBottomRightRadius: 7 },

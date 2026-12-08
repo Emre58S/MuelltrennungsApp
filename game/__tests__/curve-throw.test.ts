@@ -36,4 +36,16 @@ describe("Wurf mit Drall", () => {
     const full = circle(2, 1);
     expect(curveOf(full.swirl, full.now + 2000)).toBe(0);
   });
+
+  test("kreisen, kurz pausieren, gerade werfen: kein Drall mehr", () => {
+    const c = circle(2, 1);
+    // gleich nach dem Kreisen (Schnipp im Schwung): voller Drall
+    expect(curveOf(c.swirl, c.now + 150)).toBe(1);
+    // mitten im Ausklingen: schwächer, aber nicht null
+    const fading = curveOf(c.swirl, c.now + 450);
+    expect(fading).toBeGreaterThan(0);
+    expect(fading).toBeLessThan(1);
+    // nach einer Denkpause: gerader Wurf bleibt gerade
+    expect(curveOf(c.swirl, c.now + 700)).toBe(0);
+  });
 });

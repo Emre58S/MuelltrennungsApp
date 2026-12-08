@@ -20,11 +20,14 @@ export function AreaPager({
   index,
   onIndexChange,
   reduceMotion,
+  swipeEnabled = true,
   children,
 }: {
   index: number;
   onIndexChange: (index: number) => void;
   reduceMotion?: boolean;
+  /** false = Wischen wechselt den Bereich nicht (z. B. im Regal, wo man das Buch blättert). */
+  swipeEnabled?: boolean;
   /** Eine Seite je Bereich; als Funktion, damit sie erst beim Besuch entsteht. */
   children: (() => ReactNode)[];
 }) {
@@ -63,6 +66,7 @@ export function AreaPager({
   }, [index, slideTo]);
 
   const pan = Gesture.Pan()
+    .enabled(swipeEnabled)
     .runOnJS(true)
     .activeOffsetX([-16, 16])
     .failOffsetY([-14, 14])
