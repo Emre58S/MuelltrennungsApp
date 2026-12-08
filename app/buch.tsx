@@ -156,6 +156,7 @@ export default function BookScreen() {
     .runOnJS(true)
     .activeOffsetX([-10, 10])
     .onUpdate((e) => {
+      if (reduceMotion) return;
       if (!drag.current) {
         if (flip || e.translationX === 0) return;
         const dir = e.translationX < 0 ? 1 : -1;
@@ -168,7 +169,10 @@ export default function BookScreen() {
       d.progress = Math.min(Math.max((-e.translationX * d.dir) / (300 * s), 0), 1);
       turned.setValue(d.progress);
     })
-    .onEnd((e) => release(e.velocityX))
+    .onEnd((e) => {
+      if (!reduceMotion) release(e.velocityX);
+      else if (Math.abs(e.translationX) > 40) turn(e.translationX < 0 ? 1 : -1);
+    })
     // abgebrochen (z. B. Anruf)
     .onFinalize(() => release(0));
   /* eslint-enable react-hooks/refs */
@@ -252,8 +256,8 @@ export default function BookScreen() {
     );
   };
 
-  /** `live` = ruhende Seite: nur sie bekommt die 3D-Ansicht. */
-  const rightPage = (p: number, live = false) => {
+  /** `live` = ruhende Seite: nur sie bekommt die 3D-Ansicht (`turning`: kurz unsichtbar). */
+  const rightPage = (p: number, live = false, turning = false) => {
     const selected = selectedOf(p);
     const open = known(selected);
     const binKey = CATEGORY_BIN[selected.category];
@@ -271,7 +275,7 @@ export default function BookScreen() {
             {/* Standbild, bis das Modell gezeichnet ist – und auf dem blätternden Blatt */}
             <Image source={BOOK_IMAGES[selected.name]} contentFit="contain" style={[StyleSheet.absoluteFill as ImageStyle, { margin: 17 * s }]} />
             {live && (
-              <View style={styles.center}>
+              <View style={[styles.center, turning && styles.unseen]}>
                 <ItemPreview3D item={selected} size={96 * s} background={CREAM} calm={reduceMotion} label={itemName(selected)} />
               </View>
             )}
@@ -390,7 +394,7 @@ export default function BookScreen() {
 
             {/* Darunter liegt schon die Seite, die beim Blättern zum Vorschein kommt */}
             <View style={[at(LEFT, BOOK), styles.page, { borderRadius: 14 * s }]}>{leftPage(flip && flip.dir < 0 ? flip.to : page)}</View>
-            <View style={[at(RIGHT, BOOK), styles.page, { borderRadius: 14 * s }]}>{rightPage(flip && flip.dir > 0 ? flip.to : page, !flip)}</View>
+            <View style={[at(RIGHT, BOOK), styles.page, { borderRadius: 14 * s }]}>{rightPage(flip && flip.dir > 0 ? flip.to : page, true, !!flip)}</View>
 
             {/* Das blätternde Blatt: erst klappt die eine Seite zur Mitte, dann die neue auf der anderen auf */}
             {flip &&
@@ -452,6 +456,7 @@ export default function BookScreen() {
 }
 
 const styles = StyleSheet.create({
+  unseen: { opacity: 0 },
   root: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#1C2740" },
   stage: { overflow: "hidden" },
   center: { alignItems: "center", justifyContent: "center" },

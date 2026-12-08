@@ -1,7 +1,8 @@
 // Datei: components/nav/shell-header.tsx
 //
 // Schmale Kopfzeile über den Bereichen: Level mit Fortschritt und Flamme links,
-// rechts Hilfe (roter Punkt, solange die Anleitung ungesehen ist) und Einstellungen.
+// rechts Hilfe (roter Punkt, solange die Anleitung ungesehen ist) und zurück zum
+// Startschirm (dort liegen die Einstellungen).
 
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -139,7 +140,7 @@ export function ShellHeader({
         <IconButton icon="help-circle" label={t("home.tutorial")} onPress={() => router.push("/tutorial")} style={styles.small} />
         {loaded && !seenTutorial && <View style={styles.dot} />}
       </View>
-      <IconButton icon="settings" label={t("home.settings")} onPress={() => router.push("/einstellung")} style={styles.small} />
+      <IconButton icon="home" label={t("home.start")} onPress={() => router.dismissTo("/start")} style={styles.small} />
     </View>
     <Sheet
       visible={info !== null}

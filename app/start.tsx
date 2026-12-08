@@ -285,7 +285,7 @@ export default function StartScreen() {
           {word("regal", 617, t("nav.regal"), "#9A6BE3")}
         </Part>
 
-        <Part part="mission" s={s} from="left" delay={420} label={t("mission.title")} onPress={() => open("mission", CREAM, "/bereiche?start=regal")}>
+        <Part part="mission" s={s} from="left" delay={420} label={t("mission.title")} onPress={() => open("mission", CREAM, "/bereiche?start=regal&tab=today")}>
           {/* rechts neben dem gemalten Geschenk */}
           <View style={[on("mission", [184, 678, 152, 62]), styles.mission, { backgroundColor: CREAM }]}>
             <Text allowFontScaling={false} style={[styles.missionTitle, { fontSize: 13.5 * s }]}>

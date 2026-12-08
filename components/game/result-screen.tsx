@@ -111,7 +111,7 @@ export function ResultScreen({
   };
 
   return (
-    <View style={[StyleSheet.absoluteFill, !hidden && styles.veil]}>
+    <View style={[StyleSheet.absoluteFill, !hidden && styles.veil]} accessibilityViewIsModal>
       <View style={[styles.column, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 18 }]}>
         <Pressable
           accessibilityRole="button"
@@ -124,7 +124,7 @@ export function ResultScreen({
 
         {/* ausgeblendet statt abgebaut: Sterne und Aufklapper bleiben, wie sie waren */}
         <View style={[styles.body, hidden && styles.gone]}>
-          <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} accessibilityViewIsModal>
+          <ScrollView contentContainerStyle={styles.scroll} indicatorStyle="white">
             {stars !== null && (
               <View style={styles.stars} accessible accessibilityLabel={t("common.starsOf", { n: stars })}>
                 <PopStar n={1} filled={stars >= 1} size={52} lift={0} />

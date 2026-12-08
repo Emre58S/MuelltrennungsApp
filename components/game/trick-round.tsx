@@ -416,7 +416,7 @@ export function TrickRound({
     }
     setAttempt(attemptsRef.current + 1);
     // Zweimal daneben, nie gehalten: zeigen, dass Halten die Flugbahn zeigt
-    if (!heldEver.current && ++missesNoHold.current >= 2) tips.show("hold");
+    if (!backyard && !heldEver.current && ++missesNoHold.current >= 2) tips.show("hold");
     later(next, 350);
   };
 

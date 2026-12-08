@@ -39,7 +39,7 @@ import OnlineScreen from "./online";
 import SammlungScreen from "./sammlung";
 
 export default function BereicheScreen() {
-  const { start } = useLocalSearchParams<{ start?: string }>();
+  const { start, tab } = useLocalSearchParams<{ start?: string; tab?: string }>();
   const { colors } = useAppTheme();
   const { reduceMotion } = useAppSettings();
   const insets = useSafeAreaInsets();
@@ -118,7 +118,7 @@ export default function BereicheScreen() {
     setWiggles((w) => ({ ...w, [key]: w[key] + 1 }));
     setTops((n) => ({ ...n, [key]: n[key] + 1 }));
   }, []);
-  const [tabs, setTabs] = useState<Shell["tabs"]>({});
+  const [tabs, setTabs] = useState<Shell["tabs"]>(() => (start && tab ? { [start]: { tab, n: 1 } } : {}));
   const goArea = useCallback(
     (key: AreaKey, tab?: string) => {
       if (tab) setTabs((old) => ({ ...old, [key]: { tab, n: (old[key]?.n ?? 0) + 1 } }));
