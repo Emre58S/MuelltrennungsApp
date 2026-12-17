@@ -10,10 +10,13 @@
 import { useSyncExternalStore } from "react";
 
 import { type Item } from "@/constants/items";
+import { JUICE_ALL } from "@/game/juice";
 
 import { type Burst } from "./effects";
+import { type BinSkinId, type TrailId } from "@/game/rewards";
 
-export type BinEventType = "hit" | "perfect" | "reject" | "peek" | "bump";
+/** „gulp“ = Treffer, bei dem die Tonne sichtbar schluckt (Hinterhof). */
+export type BinEventType = "hit" | "perfect" | "wow" | "gulp" | "gulpWow" | "reject" | "peek" | "bump";
 
 /** Ergebnis eines physikalischen Wurfs (Zielwurf): in welcher Tonne er
  *  gelandet ist (oder null), ob ohne Anstoßen, und wo er liegt (Welt-x). */
@@ -31,7 +34,14 @@ export type LandOutcome = {
 
 /** Flugbahn-Vorschau beim Zurückziehen (Zielwurf, Trickwürfe): Landestelle
  *  und Kraft 0…1 (bestimmt Bogenhöhe und wie weit der Gegenstand gespannt ist). */
-export type ShotGuide = { x: number; z: number; strength: number };
+export type ShotGuide = {
+  x: number;
+  z: number;
+  strength: number;
+  /** Gewicht des Gegenstands (game/item-mass.ts): Bogenhöhe und Wind. */
+  loft?: number;
+  drift?: number;
+};
 
 export type ThrowSpec = {
   id: number;
@@ -45,18 +55,40 @@ export type ThrowSpec = {
   fire?: boolean;
   /** Wischstärke 0.8…1.3: höher = kräftiger, flacherer Wurf (Standard 1). */
   power?: number;
+  /** Ghost-Rennen: Wurf des Ghosts – durchsichtig, schlichte Spur. */
+  ghost?: boolean;
   /** Zielwurf: eigene Landestelle (Welt x/z auf Höhe der Öffnungen). */
   land?: { x: number; z: number };
   /** Zielwurf: Kraft 0…1 aus der Zuglänge – derselbe Bogen wie die Vorschau. */
   strength?: number;
+  /** Gewicht des Gegenstands: Bogenhöhe und Wind (wie die Vorschau). */
+  feel?: { loft: number; drift: number };
   /** Zielwurf: echte Physik entscheidet, wo er landet; `accept` = welche
    *  Tonnen richtig wären (falsche spucken ihn wieder aus). */
+  /** Test-Level: Abwurf-Effekte (Strecken, dickere Spur) – rein optisch. */
+  juice?: boolean;
+  /** Test-Level: knackiges Feedback (Rand-Stopp, Fehlwurf früh melden). */
+  crisp?: boolean;
+  /** Test-Level: Hinterrand unter dem Deckel lenkt in die Öffnung. */
+  softRim?: boolean;
+  /** Test-Level: Abwurf dort, wo der Finger losgelassen hat. */
+  from?: { x: number; y: number; z: number };
+  /** Test-Level: Drall −1 … 1 (+ = Kurve nach rechts). */
+  curve?: number;
+  /** Wurf vom Rand (finger-point.ts, edgeShift): so weit wandert das Ziel zusätzlich nach außen. */
+  aimShift?: number;
+  /** Test-Level: wie schnell geschnippt wurde, 0 … 1 (schneller = früher eindrehen). */
+  snap?: number;
+  /** Test-Level: wie lang gewischt wurde, 0 … 1 (länger = weiterer Bogen). */
+  long?: number;
   free?: {
     accept: boolean[];
     /** Genau mittig gezielt (nur dann zählt ein sauberer Treffer als „Perfekt“). */
     center: boolean;
   };
 };
+
+export type Held = { x: number; y: number; z: number; curve: number };
 
 export type SceneBus = {
   /** Anvisierte Tonne (oder null). */
@@ -73,8 +105,14 @@ export type SceneBus = {
   lids: number[];
   /** Flugbahn-Vorschau (oder null). */
   shotGuide: ShotGuide | null;
+  /** Test-Level: Gegenstand am Finger (Welt-Punkt und Drall). */
+  held: Held | null;
   /** Uhr der Szene (s, läuft mit Zeitlupe): bewegte Reifen hängen davon ab. */
   clock: number;
+  /** Gewählte Wurfspur (Belohnungen, game/rewards.ts). */
+  trail: TrailId;
+  /** Gewählter Tonnen-Sticker (Belohnungen). */
+  binSkin: BinSkinId;
   /** Wann (Szenen-Uhr) jeder Reifen zuletzt durchflogen wurde – er leuchtet kurz auf. */
   ringPass: number[];
   onLand: (id: number, outcome?: LandOutcome) => void;
@@ -93,7 +131,10 @@ export function createBus(): SceneBus {
     binEvents: [],
     lids: [],
     shotGuide: null,
+    held: null,
     clock: 0,
+    trail: "standard",
+    binSkin: "keiner",
     ringPass: [],
     onLand: () => undefined,
   };
@@ -139,6 +180,7 @@ export function useAim(bus: BusRef): number | null {
 /* ── Würfe ──────────────────────────────────────────────────── */
 
 export function queueThrow(bus: SceneBus, spec: ThrowSpec) {
+  if (JUICE_ALL && !spec.ghost) spec.juice = true;
   bus.throws.push(spec);
   if (spec.hit) bus.incoming[spec.binIndex] = (bus.incoming[spec.binIndex] ?? 0) + 1;
 }
@@ -166,9 +208,23 @@ export function setLandHandler(
 }
 
 /** Flugbahn-Vorschau setzen/ausblenden (ohne Neu-Rendern der Szene). */
+/** Tonnen-Sticker für diese Runde (Auswahl auf der Belohnungs-Seite). */
+export function setBinSkin(bus: SceneBus, skin: BinSkinId) {
+  bus.binSkin = skin;
+}
+
+/** Wurfspur für die nächsten Würfe (Auswahl auf der Belohnungs-Seite). */
+export function setTrail(bus: SceneBus, trail: TrailId) {
+  bus.trail = trail;
+}
+
 /** Reifen wurde durchflogen (für das Aufleuchten). */
 export function markRingPass(bus: SceneBus, ring: number) {
   bus.ringPass[ring] = bus.clock;
+}
+
+export function setHeld(bus: SceneBus, held: Held | null) {
+  bus.held = held;
 }
 
 export function setShotGuide(bus: SceneBus, guide: ShotGuide | null) {
