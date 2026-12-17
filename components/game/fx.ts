@@ -4,6 +4,8 @@
 
 import * as THREE from "three";
 
+import { JUICE_BIG_MOMENT } from "@/game/juice";
+
 export { flightPoint } from "@/game/physics";
 
 export type Fx = {
@@ -17,6 +19,8 @@ export type Fx = {
   /** Anzahl gerade fliegender Würfe – Zeitlupe nur bei einem einzelnen. */
   flying: number;
   shake: number;
+  /** Großer Moment: bis hier fährt die Kamera etwas näher heran. */
+  punchUntil: number;
   shakeAxis: "x" | "y";
   /** Für weniger Bewegung: Wackeln/Zeitlupe aus. */
   calm: boolean;
@@ -34,6 +38,7 @@ export function createFx(): Fx {
     stopUntil: 0,
     flying: 0,
     shake: 0,
+    punchUntil: 0,
     shakeAxis: "y",
     calm: false,
     lookAt: new THREE.Vector3(0, 1, 5),
@@ -54,6 +59,7 @@ export function trackFlying(fx: Fx, delta: 1 | -1) {
 export function cancelSlowMotion(fx: Fx) {
   fx.slowUntil = 0;
   fx.stopUntil = 0;
+  fx.punchUntil = 0;
   fx.timeScale = 1;
 }
 
@@ -63,6 +69,12 @@ export function hitStop(fx: Fx, ms: number) {
   if (fx.calm) return;
   fx.stopUntil = performance.now() + ms;
   fx.timeScale = 0.04;
+}
+
+/** Großer Moment: kurze Zeitlupe und Kamera-Zoom – nur für Seltenes (letzter Wurf, Boss, „Krass“). */
+export function punch(fx: Fx, ms: number) {
+  if (!JUICE_BIG_MOMENT || fx.calm) return;
+  fx.slowUntil = fx.punchUntil = performance.now() + ms;
 }
 
 export function shake(fx: Fx, amount: number, axis: "x" | "y" = "y") {
