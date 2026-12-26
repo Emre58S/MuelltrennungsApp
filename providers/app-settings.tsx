@@ -1,6 +1,6 @@
 // Datei: providers/app-settings.tsx
-// Zentrale Einstellungen: Aussehen (System/Hell/Dunkel), Sprache und
-// „Weniger Bewegung“. Werden gespeichert und sind überall per Hook verfügbar.
+// Zentrale Einstellungen: Sprache und „Weniger Bewegung“. Die App ist immer hell.
+// Werden gespeichert und sind überall per Hook verfügbar.
 
 import { useLocales } from "expo-localization";
 import {
@@ -12,7 +12,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { AccessibilityInfo, useColorScheme } from "react-native";
+import { AccessibilityInfo } from "react-native";
 
 import {
   type ColorScheme,
@@ -24,6 +24,7 @@ import {
   isLanguage,
   itemFact,
   itemName,
+  itemReason,
   type Language,
   resolveLanguage,
   translate,
@@ -37,14 +38,11 @@ import {
   StorageKeys,
 } from "@/utils/storage";
 
-export type ThemeMode = "system" | ColorScheme;
 export type LanguageSetting = "system" | Language;
 
 type AppSettings = {
   ready: boolean;
 
-  themeMode: ThemeMode;
-  setThemeMode: (mode: ThemeMode) => void;
   scheme: ColorScheme;
   colors: ThemeColors;
 
@@ -56,38 +54,37 @@ type AppSettings = {
   setReduceMotion: (value: boolean) => void;
   /** true, wenn der Nutzer ODER das Betriebssystem weniger Bewegung wünscht. */
   reduceMotion: boolean;
+
+  /** Lernkarte nach Fehlwurf („Üben“) zeigt eine kurze Begründung. */
+  learnReason: boolean;
+  setLearnReason: (value: boolean) => void;
 };
 
 const AppSettingsContext = createContext<AppSettings | null>(null);
 
-function isThemeMode(value: string | null): value is ThemeMode {
-  return value === "system" || value === "light" || value === "dark";
-}
-
 export function AppSettingsProvider({ children }: { children: ReactNode }) {
-  const systemScheme = useColorScheme();
   const [primaryLocale] = useLocales();
 
   const [ready, setReady] = useState(false);
-  const [themeMode, setThemeModeState] = useState<ThemeMode>("system");
   const [languageSetting, setLanguageState] =
     useState<LanguageSetting>("system");
   const [reduceMotionSetting, setReduceMotionState] = useState(false);
   const [systemReduceMotion, setSystemReduceMotion] = useState(false);
+  const [learnReason, setLearnReasonState] = useState(true);
 
   useEffect(() => {
     let active = true;
 
     (async () => {
-      const [storedTheme, storedLang, storedMotion] = await Promise.all([
-        getItem(StorageKeys.THEME_MODE),
+      const [storedLang, storedMotion, storedReason] = await Promise.all([
         getItem(StorageKeys.LANGUAGE),
         getBoolean(StorageKeys.REDUCE_MOTION, false),
+        getBoolean(StorageKeys.LEARN_REASON, true),
       ]);
       if (!active) return;
-      if (isThemeMode(storedTheme)) setThemeModeState(storedTheme);
       if (isLanguage(storedLang)) setLanguageState(storedLang);
       setReduceMotionState(storedMotion);
+      setLearnReasonState(storedReason);
       setReady(true);
     })();
 
@@ -105,11 +102,6 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const setThemeMode = useCallback((mode: ThemeMode) => {
-    setThemeModeState(mode);
-    setItem(StorageKeys.THEME_MODE, mode);
-  }, []);
-
   const setLanguage = useCallback((value: LanguageSetting) => {
     setLanguageState(value);
     setItem(StorageKeys.LANGUAGE, value);
@@ -120,12 +112,12 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     setBoolean(StorageKeys.REDUCE_MOTION, value);
   }, []);
 
-  const scheme: ColorScheme =
-    themeMode === "system"
-      ? systemScheme === "dark"
-        ? "dark"
-        : "light"
-      : themeMode;
+  const setLearnReason = useCallback((value: boolean) => {
+    setLearnReasonState(value);
+    setBoolean(StorageKeys.LEARN_REASON, value);
+  }, []);
+
+  const scheme: ColorScheme = "light";
 
   const lang: Language =
     languageSetting === "system"
@@ -135,8 +127,6 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AppSettings>(
     () => ({
       ready,
-      themeMode,
-      setThemeMode,
       scheme,
       colors: Palettes[scheme],
       languageSetting,
@@ -145,11 +135,11 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
       reduceMotionSetting,
       setReduceMotion,
       reduceMotion: reduceMotionSetting || systemReduceMotion,
+      learnReason,
+      setLearnReason,
     }),
     [
       ready,
-      themeMode,
-      setThemeMode,
       scheme,
       languageSetting,
       setLanguage,
@@ -157,6 +147,8 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
       reduceMotionSetting,
       setReduceMotion,
       systemReduceMotion,
+      learnReason,
+      setLearnReason,
     ],
   );
 
@@ -193,6 +185,7 @@ export function useI18n() {
         translate(lang, key, vars),
       itemName: (item: Item) => itemName(lang, item),
       itemFact: (item: Item) => itemFact(lang, item),
+      itemReason: (item: Item) => itemReason(lang, item),
       formatNumber: (n: number) => n.toLocaleString(locale),
     };
   }, [lang]);

@@ -1,9 +1,8 @@
-// Datei: app/index.tsx
+// Datei: app/index.tsx — Einstieg: die Hülle mit dem Pfad (wie bei Lern-Apps üblich, Nutzer 13.12.).
+// Trickwurf, Online und Regal liegen als Reiter in der unteren Holzleiste (app/bereiche.tsx).
 
 import { Redirect } from "expo-router";
 
 export default function IndexScreen() {
-  // PLAYTESTING:
-  // Login vorübergehend überspringen und direkt zur App.
-  return <Redirect href="/(tabs)" />;
+  return <Redirect href="/bereiche" />;
 }

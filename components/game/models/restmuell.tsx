@@ -5,80 +5,100 @@ import {
   G,
   Part,
   STRIP_POINTS,
-  UNDERWEAR_POINTS,
-  MIRROR_SHARDS,
 } from "./shared";
 import { type V3 } from "./shared";
 
 export function renderRestmuellModel(key: string, name: string) {
   switch (key) {
-    case "cigarette":
+    case "cigarette": {
+      // Ausgedrückte Kippe: gesprenkelter Filter, kurzes Papier, verkohlte Spitze
+      const full = Math.PI * 2;
       return (
-        <group rotation={[0.12, 0.3, Math.PI / 2]}>
-          <Part
-            geo={G.cyl(0.05, 0.05, 0.2, 12)}
-            pos={[0, -0.05, 0]}
-            color="#D9A25A"
-            roughness={0.9}
-          />
-          {[-0.1, -0.03].map((y) => (
-            <Part
-              key={y}
-              geo={G.torus(0.051, 0.006, 5, 12)}
-              pos={[0, y, 0]}
-              rot={[Math.PI / 2, 0, 0]}
-              color="#A06A2B"
-              roughness={1}
-            />
-          ))}
-          <Part
-            geo={G.cyl(0.048, 0.046, 0.18, 12)}
-            pos={[0, 0.14, 0]}
-            color="#F1EBDD"
-            roughness={0.95}
-          />
-          <Part
-            geo={G.crumple(0.05, 0.3, 4, 1)}
-            pos={[0, 0.25, 0]}
-            scale={[1, 0.6, 1]}
-            flat
-            color="#3F3F46"
-            roughness={1}
-          />
+        <group rotation={[0.3, 0.32, 0.22]} scale={1.15}>
+          <group position={[-0.05, -0.01, 0]}>
+            <Part geo={G.butt(0.0, 0.34, 0, full, 20, 24, 0)} double color="#DD9448" />
+            <Part geo={G.butt(-0.17, 0.0, 0, full, 10, 24, 0)} double color="#F3F1EA" />
+            <Part geo={G.butt(-0.27, -0.17, 0, full, 8, 24, 0)} double color="#2F2A27" />
+            {/* angesengter Übergang und Asche */}
+            <Part geo={G.butt(-0.175, -0.15, 0, full, 2, 24, 0.002)} double color="#9A6A3A" />
+            <Part geo={G.crumple(0.05, 0.45, 3, 1)} pos={[-0.265, 0, 0]} scale={[0.7, 1, 1]} color="#6E6862" /><Part geo={G.crumple(0.026, 0.5, 7, 0)} pos={[-0.283, 0.032, 0.025]} color="#A8A29E" />
+            {/* Ende des Filters */}
+            <Part geo={G.circle(0.078, 24)} pos={[0.34, 0, 0]} rot={[0, Math.PI / 2, 0]} color="#E8D3AE" />
+            {/* helle Sprenkel auf dem Filter */}
+            {(
+              [
+                [0.06, 0.5],
+                [0.09, 1.7],
+                [0.13, 1.05],
+                [0.17, 0.2],
+                [0.2, 1.45],
+                [0.24, 0.75],
+                [0.28, 1.85],
+                [0.3, 0.4],
+                [0.15, 2.25],
+                [0.26, -0.25],
+              ] as [number, number][]
+            ).map(([x, a]) => (
+              <Part key={x} geo={G.butt(x, x + 0.022, a, a + 0.22, 2, 2, 0.003)} basic double color="#F3C57E" />
+            ))}
+          </group>
         </group>
       );
+    }
 
     case "dish":
+      // Kaputte Tasse als ein Teil: Henkel, blauer Streifen, gezackter Rand, Sprung
       return (
-        <group rotation={[0.22, -0.25, 0.18]}>
-          {(
-            [
-              { ts: 0, tl: 2.3, pos: [0.02, 0, 0.02], rot: [0.08, 0, 0.05] },
-              {
-                ts: 2.55,
-                tl: 1.7,
-                pos: [-0.06, 0.02, -0.04],
-                rot: [-0.12, 0.3, 0.1],
-              },
-              { ts: 4.5, tl: 1.2, pos: [0, 0.01, 0.1], rot: [0.2, -0.4, -0.1] },
-            ] as { ts: number; tl: number; pos: V3; rot: V3 }[]
-          ).map((shard, i) => (
-            <group key={i} position={shard.pos} rotation={shard.rot}>
+        <group rotation={[0.38, 0.35, 0.08]} scale={1.3}>
+          <group position={[0.04, 0, 0]}>
+            <Part geo={G.cyl(0.2, 0.18, 0.3, 18, true)} double color="#F8FAFC" />
+            <Part geo={G.cyl(0.18, 0.18, 0.02, 18)} pos={[0, -0.14, 0]} color="#CBD5E1" />
+            <Part geo={G.cyl(0.204, 0.196, 0.08, 18, true)} pos={[0, -0.03, 0]} color="#1D4ED8" />
+            <Part
+              geo={G.torus(0.11, 0.034, 8, 14, Math.PI)}
+              pos={[-0.19, 0, 0]}
+              rot={[0, 0, Math.PI / 2]}
+              color="#F8FAFC"
+            />
+            {/* Zacken auf dem Rand; vorn rechts bleibt die Bruchstelle flach */}
+            {(
+              [
+                [-2.8, 0.03],
+                [-2.1, 0.06],
+                [-1.4, 0.02],
+                [-0.7, 0.045],
+                [0, 0.02],
+                [1.4, 0.035],
+                [2.1, 0.065],
+                [2.8, 0.025],
+              ] as [number, number][]
+            ).map(([a, h]) => (
               <Part
-                geo={G.cyl(0.34, 0.3, 0.04, 18, false, shard.ts, shard.tl)}
-                double
+                key={a}
+                geo={G.poly(0.012, 0, [-0.07, 0, 0.07, 0, 0.015, h])}
+                pos={[Math.sin(a) * 0.196, 0.148 + h / 2, Math.cos(a) * 0.196]}
+                rot={[0, a, 0]}
                 color="#F8FAFC"
-                roughness={0.45}
               />
+            ))}
+            {/* Sprung */}
+            {(
+              [
+                [0.1, 0.11, -0.5],
+                [0.11, 0.05, 0.55],
+                [0.095, -0.1, -0.45],
+              ] as V3[]
+            ).map(([x, y, r]) => (
               <Part
-                geo={G.cyl(0.345, 0.315, 0.02, 18, true, shard.ts, shard.tl)}
-                pos={[0, 0.012, 0]}
-                double
-                color="#2563EB"
-                roughness={0.5}
+                key={y}
+                geo={G.box(0.012, 0.085, 0.006, 0.001)}
+                pos={[x, y, Math.sqrt(0.042 - x * x) + 0.004]}
+                rot={[0, 0.5, r]}
+                basic
+                color="#334155"
               />
-            </group>
-          ))}
+            ))}
+          </group>
         </group>
       );
 
@@ -191,41 +211,22 @@ export function renderRestmuellModel(key: string, name: string) {
       );
 
     case "vacuum":
+      // Staubsaugerbeutel: prall gefülltes graues Kissen, oben die Pappplatte
+      // mit großem Loch, Staubfleck (vorher eine flache Platte wie ein Umschlag)
       return (
-        <group rotation={[0.15, 0.25, -0.12]}>
-          <Part
-            geo={G.box(0.5, 0.62, 0.12, 0.04)}
-            color="#E5E7EB"
-            roughness={1}
-          />
-          <Part
-            geo={G.box(0.5, 0.3, 0.125, 0.04)}
-            pos={[0, -0.16, 0]}
-            color="#9CA3AF"
-            roughness={1}
-          />
-          <Part
-            geo={G.box(0.34, 0.14, 0.02, 0.01)}
-            pos={[0, 0.18, 0.07]}
-            color="#B08B5B"
-            roughness={0.95}
-          />
-          <Part
-            geo={G.circle(0.045, 16)}
-            pos={[0, 0.18, 0.082]}
-            basic
-            color="#1F2937"
-          />
-          {[-0.12, 0.12].map((x, i) => (
-            <Part
-              key={x}
-              geo={G.box(0.01, 0.4, 0.125, 0.003)}
-              pos={[x, -0.02, 0]}
-              rot={[0, 0, i ? 0.1 : -0.1]}
-              color="#CBD5E1"
-              roughness={1}
-            />
-          ))}
+        <group rotation={[0.2, 0.25, -0.1]}>
+          {/* Beutel: hochkant stehendes Papierkissen (Rechteck mit abgerundeten Kanten) statt Kugel */}
+          <Part geo={G.box(0.4, 0.5, 0.12, 0.05)} color="#E5E7EB" roughness={1} />
+          <Part geo={G.box(0.4, 0.012, 0.125, 0.004)} pos={[0, -0.12, 0]} color="#9CA3AF" roughness={1} />
+          <Part geo={G.box(0.4, 0.012, 0.125, 0.004)} pos={[0, -0.04, 0]} color="#9CA3AF" roughness={1} />
+          {/* Pappplatte vor dem Beutel, Loch ganz sichtbar */}
+          <group position={[0, 0.25, 0.075]} rotation={[-0.3, 0, 0]}>
+            <Part geo={G.box(0.3, 0.14, 0.03, 0.01)} color="#B08B5B" roughness={1} />
+            <Part geo={G.circle(0.045, 16)} pos={[0, 0, 0.017]} basic color="#1F2937" />
+          </group>
+          <Part geo={G.circle(0.07, 12)} pos={[0.06, -0.08, 0.063]} basic color="#9CA3AF" />
+          {/* Falz am unteren Ende */}
+          <Part geo={G.box(0.34, 0.014, 0.004, 0.002)} pos={[0, -0.215, 0.062]} color="#9CA3AF" roughness={1} />
         </group>
       );
 
@@ -296,58 +297,31 @@ export function renderRestmuellModel(key: string, name: string) {
               color="#1E293B"
             />
           ))}
+          {/* fette Summenzeile */}
+          <Part geo={G.box(0.17, 0.028, 0.004, 0.001)} pos={[0, -0.18, 0.008]} basic color="#111827" />
+          {/* oberes Ende eingerollt (typisch Kassenbon) */}
+          <Part
+            geo={G.cyl(0.05, 0.05, 0.22, 12, true, 0, Math.PI * 1.6)}
+            pos={[0, 0.42, 0.045]}
+            rot={[0, 0, Math.PI / 2]}
+            double
+            color="#F1F5F9"
+            roughness={0.9}
+          />
         </group>
       );
 
     case "razor":
+      // Einwegrasierer: blauer Griff, weißer Kopf quer darauf und ein breites,
+      // gut sichtbares Klingenband (schwarz mit Silberstreifen) – ohne Rillen
+      // und Kleinteile
       return (
         <group rotation={[0.18, 0.25, -0.38]}>
-          <Part
-            geo={G.box(0.12, 0.55, 0.07, 0.03)}
-            pos={[0, -0.1, 0]}
-            color="#3B82F6"
-            roughness={0.45}
-          />
-          {[-0.32, -0.25, -0.18, -0.11].map((y) => (
-            <Part
-              key={y}
-              geo={G.box(0.125, 0.015, 0.075, 0.005)}
-              pos={[0, y, 0]}
-              color="#1D4ED8"
-              roughness={0.5}
-            />
-          ))}
-          <Part
-            geo={G.box(0.07, 0.1, 0.05, 0.02)}
-            pos={[0, 0.22, 0]}
-            color="#3B82F6"
-            roughness={0.45}
-          />
-          <Part
-            geo={G.box(0.3, 0.1, 0.08, 0.025)}
-            pos={[0, 0.31, 0]}
-            color="#F1F5F9"
-            roughness={0.4}
-          />
-          <Part
-            geo={G.box(0.26, 0.018, 0.082, 0.005)}
-            pos={[0, 0.285, 0]}
-            color="#22C55E"
-            roughness={0.5}
-          />
-          <Part
-            geo={G.box(0.26, 0.02, 0.083, 0.005)}
-            pos={[0, 0.325, 0]}
-            color="#0F172A"
-            roughness={0.6}
-          />
-          <Part
-            geo={G.box(0.25, 0.006, 0.084, 0.002)}
-            pos={[0, 0.337, 0]}
-            color="#E2E8F0"
-            roughness={0.25}
-            metalness={0.6}
-          />
+          <Part geo={G.box(0.12, 0.55, 0.07, 0.03)} pos={[0, -0.1, 0]} color="#3B82F6" roughness={0.45} />
+          <Part geo={G.box(0.07, 0.1, 0.05, 0.02)} pos={[0, 0.22, 0]} color="#3B82F6" roughness={0.45} />
+          <Part geo={G.box(0.3, 0.1, 0.08, 0.025)} pos={[0, 0.31, 0]} color="#F1F5F9" roughness={0.4} />
+          <Part geo={G.box(0.24, 0.04, 0.004, 0.001)} pos={[0, 0.315, 0.041]} color="#0F172A" roughness={0.6} />
+          <Part geo={G.box(0.22, 0.012, 0.004, 0.001)} pos={[0, 0.315, 0.0435]} color="#E5E7EB" metalness={0.7} />
         </group>
       );
 
@@ -386,94 +360,29 @@ export function renderRestmuellModel(key: string, name: string) {
       );
 
     case "underwear": {
-      // Beinausschnitt (linke Seite); rechts wird gespiegelt
-      const legPts = [
-        -0.3, 0.1, -0.26, -0.02, -0.19, -0.13, -0.12, -0.22, -0.09, -0.28,
+      // Slip: breiter Bund oben, tiefe Beinausschnitte, schmaler Steg unten –
+      // kräftiges Blau mit weißen Punkten, damit man es nicht für ein Schild hält
+      const slip = [
+        -0.3, 0.2, 0.3, 0.2, 0.31, 0.1, 0.22, 0.04, 0.14, -0.04, 0.09, -0.13, 0.075, -0.24, -0.075, -0.24, -0.09,
+        -0.13, -0.14, -0.04, -0.22, 0.04, -0.31, 0.1,
       ];
-      const leg = (sign: number) => {
-        const pts: number[] = [];
-        for (let i = 0; i < legPts.length; i += 2) {
-          pts.push(sign * legPts[i], legPts[i + 1], 0.036);
-        }
-        return pts;
-      };
-
       return (
-        <group rotation={[0.18, -0.22, 0.08]}>
-          <Part
-            geo={G.poly(0.045, 0.012, UNDERWEAR_POINTS)}
-            color="#6F7F96"
-            roughness={1}
-          />
-          {/* verwaschene Streifen */}
+        <group rotation={[0.2, -0.2, 0.08]}>
+          <Part geo={G.poly(0.05, 0.015, slip)} color="#3B82F6" roughness={1} />
           {(
             [
-              [0.12, 0.56],
-              [0.04, 0.5],
-              [-0.04, 0.4],
-              [-0.12, 0.28],
+              [-0.18, 0.1],
+              [0.0, 0.08],
+              [0.18, 0.1],
+              [-0.08, -0.02],
+              [0.08, -0.02],
+              [0.0, -0.13],
             ] as [number, number][]
-          ).map(([y, w]) => (
-            <Part
-              key={y}
-              geo={G.box(w, 0.016, 0.004, 0.001)}
-              pos={[0, y, 0.036]}
-              color="#8D9BB1"
-              roughness={1}
-            />
+          ).map(([x, y]) => (
+            <Part key={`${x}${y}`} geo={G.circle(0.022, 10)} pos={[x, y, 0.042]} basic color="#FFFFFF" />
           ))}
-          <Part
-            geo={G.box(0.008, 0.46, 0.004, 0.001)}
-            pos={[0, -0.03, 0.036]}
-            color="#566377"
-            roughness={1}
-          />
-          {/* Gummibund mit Muster */}
-          <Part
-            geo={G.box(0.62, 0.075, 0.062, 0.02)}
-            pos={[0, 0.225, 0]}
-            color="#E2E8F0"
-            roughness={1}
-          />
-          {[-0.27, -0.18, -0.09, 0, 0.09, 0.18, 0.27].map((x) => (
-            <Part
-              key={x}
-              geo={G.box(0.012, 0.07, 0.064, 0.003)}
-              pos={[x, 0.225, 0]}
-              color="#EF4444"
-              roughness={1}
-            />
-          ))}
-          {/* Beinbündchen */}
-          {[1, -1].map((sign) => (
-            <Part
-              key={sign}
-              geo={G.tube(0.012, leg(sign))}
-              color="#CBD5E1"
-              roughness={1}
-            />
-          ))}
-          {/* abgenutzte Stelle mit Loch und Fäden */}
-          <Part
-            geo={G.circle(0.045, 12)}
-            pos={[0.13, -0.06, 0.037]}
-            basic
-            color="#08111E"
-          />
-          <Part
-            geo={G.torus(0.047, 0.007, 5, 12)}
-            pos={[0.13, -0.06, 0.037]}
-            color="#94A3B8"
-            roughness={1}
-          />
-          <Part
-            geo={G.tube(
-              0.004,
-              [0.16, -0.1, 0.04, 0.2, -0.14, 0.06, 0.23, -0.12, 0.08],
-            )}
-            color="#94A3B8"
-            roughness={1}
-          />
+          {/* Gummibund */}
+          <Part geo={G.box(0.64, 0.075, 0.095, 0.02)} pos={[0, 0.215, 0]} color="#F1F5F9" roughness={1} />
         </group>
       );
     }
@@ -481,14 +390,13 @@ export function renderRestmuellModel(key: string, name: string) {
     case "litter":
       return (
         <group rotation={[0.2, 0.25, -0.12]}>
+          {/* Haufen aus vier großen Klumpen (statt vieler Krümel): drei unten, einer oben */}
           {(
             [
-              [-0.18, -0.05, 0.04, 0.11],
-              [0.02, -0.06, 0.1, 0.13],
-              [0.2, -0.04, -0.02, 0.1],
-              [-0.04, 0.07, 0, 0.11],
-              [0.1, 0.06, 0.08, 0.09],
-              [-0.12, 0.05, 0.12, 0.08],
+              [-0.17, -0.05, 0.03, 0.13],
+              [0.1, -0.06, 0.06, 0.14],
+              [-0.02, -0.05, -0.1, 0.12],
+              [-0.03, 0.1, 0.01, 0.12],
             ] as number[][]
           ).map(([x, y, z, r], i) => (
             <Part
@@ -496,108 +404,75 @@ export function renderRestmuellModel(key: string, name: string) {
               geo={G.crumple(r, 0.25, i + 1, 1)}
               pos={[x, y, z]}
               flat
-              color={["#A8A29E", "#8D857C", "#78716C"][i % 3]}
+              color={["#A8A29E", "#8D857C", "#78716C", "#6B5B4B"][i]}
               roughness={1}
             />
           ))}
-          {/* verklumpte Streu */}
-          <Part
-            geo={G.crumple(0.11, 0.3, 8, 1)}
-            pos={[0.02, 0.17, 0.04]}
-            flat
-            color="#6B5B4B"
-            roughness={1}
-          />
-          {(
-            [
-              [-0.26, -0.1, 0.12],
-              [0.3, -0.08, 0.1],
-              [0.12, -0.1, 0.2],
-              [-0.08, -0.1, 0.22],
-            ] as V3[]
-          ).map((p, i) => (
-            <Part
-              key={i}
-              geo={G.crumple(0.03, 0.3, i + 20, 0)}
-              pos={p}
-              flat
-              color="#A8A29E"
-              roughness={1}
-            />
-          ))}
+          {/* Streuschaufel mit Gitter (das kennt jeder vom Katzenklo) */}
+          <group position={[0.24, -0.12, 0.12]} rotation={[0.9, -0.5, 0]}>
+            <Part geo={G.box(0.2, 0.014, 0.16, 0.005)} color="#64748B" roughness={0.6} />
+            <Part geo={G.box(0.05, 0.014, 0.2, 0.005)} pos={[0, 0, -0.17]} color="#475569" roughness={0.6} />
+            {[-0.05, 0, 0.05].map((x) => (
+              <Part key={x} geo={G.box(0.022, 0.012, 0.12, 0.002)} pos={[x, 0.003, 0.01]} color="#1E293B" roughness={1} />
+            ))}
+          </group>
         </group>
       );
 
-    case "diaper":
+    case "diaper": {
+      // Gebrauchte Höschenwindel: unten prall, türkiser Bund und Seiten,
+      // Tierbild vorn, gelblicher Fleck
+      const teal = "#5CC6BA";
+      const orange = "#E8895A";
+      const print = (
+        key: string,
+        color: string,
+        args: [number, number, number, number, number, boolean?],
+      ) => <Part key={key} geo={G.diaperPrint(...args)} basic color={color} />;
       return (
-        <group rotation={[0.15, 0.22, -0.12]}>
-          {/* zusammengerollte Windel (Achse in x-Richtung) */}
-          <Part
-            geo={G.cyl(0.16, 0.16, 0.52, 22)}
-            rot={[0, 0, Math.PI / 2]}
-            color="#F8FAFC"
-            roughness={1}
-          />
-          {[-0.26, 0.26].map((x) => (
-            <group key={x}>
-              <Part
-                geo={G.torus(0.16, 0.045, 6, 22)}
-                pos={[x, 0, 0]}
-                rot={[0, Math.PI / 2, 0]}
-                color="#E8EEF4"
-                roughness={1}
-              />
-              <Part
-                geo={G.torus(0.09, 0.022, 6, 18)}
-                pos={[x * 1.04, 0, 0]}
-                rot={[0, Math.PI / 2, 0]}
-                color="#DDE5ED"
-                roughness={1}
-              />
-            </group>
+        <group rotation={[-0.08, -0.26, 0.08]} scale={1.15}>
+          {[1, -1].map((side) => (
+            <Part key={side} geo={G.diaper(side)} double color={side > 0 ? "#FFFFFF" : "#E4E4E0"} emissive="#6E6E69" />
           ))}
-          {/* Klebeband mit Verschlussfläche */}
-          <Part
-            geo={G.cyl(0.166, 0.166, 0.1, 22, true)}
-            pos={[0.06, 0, 0]}
-            rot={[0, 0, Math.PI / 2]}
-            double
-            color="#7DD3FC"
-            roughness={0.8}
-          />
-          <Part
-            geo={G.box(0.1, 0.02, 0.07, 0.008)}
-            pos={[0.06, 0.168, 0]}
-            color="#F8FAFC"
-            roughness={0.9}
-          />
-          {/* Aufdruck */}
-          {(
-            [
-              [-0.2, 0.04],
-              [-0.12, -0.04],
-              [-0.04, 0.04],
-              [0.2, -0.03],
-              [0.18, 0.06],
-            ] as [number, number][]
-          ).map(([x, y], i) => (
+          {/* Bund und Seitenteile */}
+          {print("band", teal, [0, 0.262, 0.6, 0.07, 0.006])}
+          {print("l", teal, [-0.25, 0.13, 0.11, 0.2, 0.004])}
+          {print("r", teal, [0.25, 0.13, 0.11, 0.2, 0.004])}
+          {[-0.2, -0.12, -0.04, 0.04, 0.12, 0.2].map((x) => print("b" + x, "#E6F7F4", [x, 0.262, 0.022, 0.022, 0.011, true]))}
+          {/* Löwe */}
+          {Array.from({ length: 10 }, (_, i) => {
+            const a = (i / 10) * Math.PI * 2;
+            return print("m" + i, orange, [-0.065 + Math.cos(a) * 0.078, 0.07 + Math.sin(a) * 0.078, 0.052, 0.052, 0.006, true]);
+          })}
+          {print("mane", orange, [-0.065, 0.07, 0.165, 0.165, 0.007, true])}
+          {print("face", "#F8CFA8", [-0.065, 0.065, 0.1, 0.1, 0.011, true])}
+          {print("eye1", "#7C3A1D", [-0.087, 0.08, 0.017, 0.02, 0.015, true])}
+          {print("eye2", "#7C3A1D", [-0.043, 0.08, 0.017, 0.02, 0.015, true])}
+          {print("nose", "#7C3A1D", [-0.065, 0.05, 0.032, 0.018, 0.015, true])}
+          {print("body", orange, [-0.03, -0.025, 0.13, 0.075, 0.009, true])}
+          {/* Kätzchen und Ball */}
+          {print("cat", orange, [0.1, 0.0, 0.075, 0.07, 0.009, true])}
+          {print("ear1", orange, [0.076, 0.035, 0.027, 0.036, 0.012, true])}
+          {print("ear2", orange, [0.124, 0.035, 0.027, 0.036, 0.012, true])}
+          {print("catface", "#FBE3CC", [0.1, -0.005, 0.045, 0.036, 0.014, true])}
+          {print("ball", teal, [0.11, 0.125, 0.058, 0.058, 0.009, true])}
+          {/* gebraucht: gelblicher Fleck unten, darauf die feinen Punkte */}
+          {print("stain", "#F3E7AE", [0.005, -0.19, 0.2, 0.095, 0.004, true])}
+          {print("stain2", "#F3E7AE", [0.065, -0.165, 0.11, 0.075, 0.0055, true])}
+          {[-0.1, -0.05, 0, 0.05, 0.1].flatMap((x) =>
+            [-0.12, -0.165, -0.21].map((y) => print(`d${x}${y}`, "#8FD3CA", [x, y, 0.011, 0.011, 0.01, true])),
+          )}
+          {/* Beinbündchen */}
+          {[1, -1].map((s) => (
             <Part
-              key={i}
-              geo={G.circle(0.025, 10)}
-              pos={[x, y, 0.162]}
-              basic
-              color="#93C5FD"
+              key={`leg${s}`}
+              geo={G.tube(0.017, [s * 0.225, -0.03, 0, s * 0.235, -0.08, 0.012, s * 0.258, -0.13, -0.008, s * 0.25, -0.18, 0.01, s * 0.215, -0.23, 0])}
+              color="#FFFFFF" emissive="#55554F"
             />
           ))}
-          <Part
-            geo={G.circle(0.06, 14)}
-            pos={[-0.16, -0.1, 0.152]}
-            basic
-            color="#C9A227"
-            opacity={0.22}
-          />
         </group>
       );
+    }
 
     case "toothbrush":
       return (
@@ -641,7 +516,34 @@ export function renderRestmuellModel(key: string, name: string) {
         </group>
       );
 
-    case "wrap":
+    case "wrap": {
+      // Mit Folie (Restmüll): silberne Folienrolle auf Pappkern, ein Stück abgerollt
+      if (name.includes("mit folie")) {
+        return (
+          <group rotation={[0.62, -0.55, 0.16]} scale={1.05}>
+            <Part geo={G.cyl(0.062, 0.062, 0.68, 28)} pos={[0, 0.062, -0.12]} rot={[0, 0, Math.PI / 2]} color="#C3CCD8" emissive="#1E2227" metalness={0.6} />
+            {[0.55, 2.1].map((from) => (
+              <Part key={from} geo={G.cyl(0.0635, 0.0635, 0.676, 6, true, from, 0.35)} pos={[0, 0.062, -0.12]} rot={[0, 0, Math.PI / 2]} double basic color={from < 1 ? "#FFFFFF" : "#7D8896"} />
+            ))}
+            {/* Pappkern an beiden Enden */}
+            {[1, -1].map((end) => (
+              <group key={end} position={[end * 0.342, 0.062, -0.12]} rotation={[0, (end * Math.PI) / 2, 0]}>
+                <Part geo={G.circle(0.043, 24)} basic color="#B08B5B" />
+                <Part geo={G.circle(0.028, 24)} pos={[0, 0, 0.003]} basic color="#3F2D1A" />
+              </group>
+            ))}
+            {/* abgerollte Bahn mit Spiegelungen */}
+            <Part geo={G.foilSheet(0, 1, 0)} double color="#D3DAE4" emissive="#2C3138" metalness={0.6} />
+            <Part geo={G.foilSheet(0.18, 0.3, 0.004)} basic double color="#FFFFFF" />
+            <Part geo={G.foilSheet(0.36, 0.39, 0.004)} basic double color="#FFFFFF" />
+            <Part geo={G.foilSheet(0.68, 0.84, 0.004)} basic double color="#9AA5B3" />
+          </group>
+        );
+      }
+      // Ohne Folie (Papier): mattes rotes Papier, Schleife aus Papierband
+      const roll = "#C0392B";
+      const sheet = "#D9473A";
+      const ribbon = "#EADBC0";
       return (
         <group rotation={[0.25, -0.18, 0.1]}>
           {/* Papierrolle (Achse in x-Richtung) */}
@@ -649,9 +551,8 @@ export function renderRestmuellModel(key: string, name: string) {
             geo={G.cyl(0.13, 0.13, 0.62, 22)}
             pos={[0, 0.02, 0]}
             rot={[0, 0, Math.PI / 2]}
-            color="#DB2777"
-            roughness={0.3}
-            metalness={0.4}
+            color={roll}
+            roughness={0.95}
           />
           <Part
             geo={G.cyl(0.045, 0.045, 0.66, 10, true)}
@@ -667,9 +568,8 @@ export function renderRestmuellModel(key: string, name: string) {
               geo={G.torus(0.132, 0.01, 5, 22)}
               pos={[x, 0.02, 0]}
               rot={[0, Math.PI / 2, 0]}
-              color="#F5C542"
-              roughness={0.3}
-              metalness={0.5}
+              color={ribbon}
+              roughness={0.6}
             />
           ))}
           {/* abgerollte Bahn mit Mustern */}
@@ -677,9 +577,8 @@ export function renderRestmuellModel(key: string, name: string) {
             <Part
               geo={G.wave(0.62, 0.42, 0.012, 9, 1)}
               double
-              color="#EC4899"
-              roughness={0.3}
-              metalness={0.4}
+              color={sheet}
+              roughness={0.95}
             />
             {(
               [
@@ -695,7 +594,7 @@ export function renderRestmuellModel(key: string, name: string) {
                 geo={G.circle(0.025, 10)}
                 pos={[x, y, 0.03]}
                 basic
-                color="#F5C542"
+                color="#FFFFFF"
               />
             ))}
           </group>
@@ -705,9 +604,8 @@ export function renderRestmuellModel(key: string, name: string) {
             pos={[0, 0.02, 0]}
             rot={[0, 0, Math.PI / 2]}
             double
-            color="#F5C542"
-            roughness={0.3}
-            metalness={0.5}
+            color={ribbon}
+            roughness={0.6}
           />
           <group position={[0, 0.17, 0.02]}>
             {[-1, 1].map((sg) => (
@@ -717,58 +615,104 @@ export function renderRestmuellModel(key: string, name: string) {
                 pos={[sg * 0.08, 0.03, 0]}
                 rot={[0, 0, sg * 0.5]}
                 scale={[1.4, 0.8, 0.5]}
-                color="#F5C542"
-                roughness={0.3}
-                metalness={0.5}
+                color={ribbon}
+                roughness={0.6}
               />
             ))}
             <Part
               geo={G.ball(0.035, 10, 8)}
-              color="#E8B22B"
-              roughness={0.3}
-              metalness={0.5}
+              color={ribbon}
+              roughness={0.6}
             />
+            {/* Bänder nach vorn über die Rolle gelegt (steckten vorher in ihr);
+                beim Papier hängt an einem ein Anhänger */}
             {[-1, 1].map((sg) => (
               <Part
                 key={`t${sg}`}
-                geo={G.box(0.035, 0.17, 0.01, 0.004)}
-                pos={[sg * 0.04, -0.08, 0.02]}
-                rot={[0, 0, sg * 0.35]}
-                color="#F5C542"
-                roughness={0.3}
-                metalness={0.5}
+                geo={G.box(0.035, 0.11, 0.01, 0.004)}
+                pos={[sg * 0.04, -0.05, 0.078]}
+                rot={[-0.6, 0, sg * 0.35]}
+                color={ribbon}
+                roughness={0.6}
               />
             ))}
+              <group position={[0.07, -0.125, 0.12]} rotation={[0, 0, 0.35]}>
+                <Part geo={G.box(0.07, 0.05, 0.006, 0.002)} color="#FFFFFF" roughness={0.9} />
+                <Part geo={G.circle(0.007, 10)} pos={[0, 0.015, 0.0045]} basic color="#6B4F2E" />
+              </group>
           </group>
         </group>
       );
+    }
 
-    case "mirror":
+    case "mirror": {
+      // Zerbrochener Handspiegel: ovaler Bronzerahmen, geschwungener Griff,
+      // bläuliches Glas mit Sprüngen von einer Einschlagstelle aus
+      const bronze = "#8C6A2A";
+      const light = "#B8923F";
+      const hit = [0.075, -0.09];
       return (
-        <group rotation={[0.2, -0.2, 0.12]}>
-          {MIRROR_SHARDS.map((shard, i) => (
-            <group key={i} position={shard.pos} rotation={shard.rot}>
-              <Part
-                geo={G.poly(0.015, 0.003, shard.pts)}
-                color="#BFE3FF"
-                roughness={0.08}
-                metalness={0.6}
-              />
+        <group rotation={[0.1, -0.22, -0.75]} scale={1.2}>
+          <group position={[0, 0.14, 0]}>
+            <group scale={[0.9, 1.12, 1]}>
+              <Part geo={G.cyl(0.19, 0.19, 0.03, 36)} rot={[Math.PI / 2, 0, 0]} color={bronze} />
+              <Part geo={G.circle(0.19, 36)} pos={[0, 0, 0.017]} basic color="#7FAAD8" />
+              <Part geo={G.torus(0.2, 0.028, 8, 40)} pos={[0, 0, 0.008]} color={bronze} metalness={0.6} />
+              <Part geo={G.torus(0.222, 0.009, 6, 40)} pos={[0, 0, 0.022]} color={light} metalness={0.6} />
+              <Part geo={G.torus(0.182, 0.007, 6, 40)} pos={[0, 0, 0.024]} color={light} metalness={0.6} />
             </group>
-          ))}
-          <Part
-            geo={G.box(0.3, 0.04, 0.035, 0.012)}
-            pos={[-0.2, -0.28, 0]}
-            rot={[0, 0, 0.5]}
-            color="#7C4A25"
-            roughness={0.8}
-          />
+            {/* Sprünge */}
+            {(
+              [
+                [-0.15, 0.08],
+                [-0.045, 0.195],
+                [0.1, 0.165],
+                [0.155, -0.045],
+                [0.01, -0.2],
+              ] as [number, number][]
+            ).map(([x, y]) => {
+              const length = Math.hypot(x - hit[0], y - hit[1]);
+              const angle = Math.atan2(y - hit[1], x - hit[0]);
+              return (
+                <group key={x} position={[(x + hit[0]) / 2, (y + hit[1]) / 2, 0.019]} rotation={[0, 0, angle]}>
+                  <Part geo={G.box(length, 0.006, 0.002, 0.001)} basic color="#1E293B" />
+                  <Part geo={G.box(length * 0.7, 0.004, 0.002, 0.001)} pos={[0, 0.006, 0.001]} basic color="#F8FAFC" />
+                </group>
+              );
+            })}
+            <Part geo={G.box(0.035, 0.15, 0.002, 0.001)} pos={[-0.08, 0.04, 0.02]} rot={[0, 0, -0.55]} basic color="#C7DCF0" />
+            {/* Zierschnörkel oben */}
+            <Part geo={G.torus(0.032, 0.012, 6, 14)} pos={[-0.028, 0.262, 0.012]} color={light} metalness={0.6} />
+            <Part geo={G.torus(0.032, 0.012, 6, 14)} pos={[0.028, 0.262, 0.012]} color={light} metalness={0.6} />
+          </group>
+          {/* Griff: zwei verschlungene Ranken mit Blüte am Ansatz */}
+          <Part geo={G.tube(0.036, [-0.085, -0.05, 0, -0.025, -0.14, 0.01, 0.018, -0.24, 0, -0.012, -0.34, 0])} color={bronze} />
+          <Part geo={G.tube(0.036, [0.085, -0.05, 0, 0.025, -0.14, -0.005, -0.018, -0.24, 0.012, 0.012, -0.34, 0])} color={light} />
+          <Part geo={G.torus(0.052, 0.024, 8, 18)} pos={[0, -0.385, 0]} color={bronze} metalness={0.6} />
+          <Part geo={G.ball(0.046, 10, 8)} pos={[0, -0.085, 0.018]} scale={[1.1, 1, 0.7]} color={light} />
+          <Part geo={G.torus(0.027, 0.008, 6, 14)} pos={[0, -0.085, 0.052]} color={bronze} />
         </group>
       );
+    }
 
     case "pizza":
+      // Zur Kamera gekippt, mit Pizzarest im Karton (sonst wie Papier-Karton)
       return (
-        <group rotation={[0.1, -0.22, 0.08]}>
+        <group rotation={[0.55, -0.22, 0.08]}>
+          {/* übrig gebliebenes Pizzastück: Teig, Rand, Salami */}
+          <group position={[0.06, 0.05, 0.08]} rotation={[-Math.PI / 2, 0, 0.5]} scale={[1.15, 1.15, 1]}>
+            <Part geo={G.poly(0.02, 0.004, [0, 0.16, -0.11, -0.12, 0.11, -0.12])} color="#F2C14E" roughness={0.9} />
+            <Part geo={G.box(0.24, 0.035, 0.035, 0.012)} pos={[0, -0.12, 0.01]} color="#C98A3E" roughness={0.9} />
+            {(
+              [
+                [0, 0.03],
+                [-0.04, -0.06],
+                [0.05, -0.05],
+              ] as [number, number][]
+            ).map(([x, y], i) => (
+              <Part key={i} geo={G.circle(0.03, 12)} pos={[x, y, 0.016]} basic color="#B91C1C" />
+            ))}
+          </group>
           <Part
             geo={G.box(0.66, 0.07, 0.66, 0.02)}
             color="#C99A5B"
@@ -820,8 +764,9 @@ export function renderRestmuellModel(key: string, name: string) {
       );
 
     case "cd":
+      // Zur Kamera gekippt – flach liegend sähe man nur einen Strich
       return (
-        <group rotation={[0.2, -0.15, 0.12]}>
+        <group rotation={[1.0, -0.15, 0.12]}>
           <Part
             geo={G.cyl(0.3, 0.3, 0.02, 36)}
             color="#D5DCE6"
@@ -875,48 +820,31 @@ export function renderRestmuellModel(key: string, name: string) {
       );
 
     case "wallpaper":
+      // Tapetenrolle: cremefarbene Rolle, ein Stück ist abgerollt und zeigt das Muster
+      // (breite Streifen mit kleinen Blüten) – eine Rolle ist auf den ersten Blick „Tapete“
       return (
-        <group rotation={[0.16, -0.18, 0.1]}>
-          {/* Rolle (Achse in x-Richtung) */}
-          <Part
-            geo={G.cyl(0.14, 0.14, 0.7, 20)}
-            rot={[0, 0, Math.PI / 2]}
-            color="#E9D5FF"
-            roughness={0.85}
-          />
-          {[-0.2, -0.1, 0, 0.1, 0.2].map((x) => (
-            <Part
-              key={x}
-              geo={G.torus(0.142, 0.006, 4, 20)}
-              pos={[x, 0, 0]}
-              rot={[0, Math.PI / 2, 0]}
-              color="#A855F7"
-              roughness={0.9}
-            />
-          ))}
-          <Part
-            geo={G.cyl(0.05, 0.05, 0.74, 10, true)}
-            rot={[0, 0, Math.PI / 2]}
-            double
-            color="#B08B5B"
-            roughness={1}
-          />
-          {/* abgerollte Bahn mit Streifenmuster */}
-          <Part
-            geo={G.box(0.7, 0.012, 0.38, 0.004)}
-            pos={[0, -0.135, 0.22]}
-            color="#F3E8FF"
-            roughness={0.9}
-          />
-          {[-0.27, -0.09, 0.09, 0.27].map((x) => (
-            <Part
-              key={x}
-              geo={G.box(0.05, 0.004, 0.38, 0.001)}
-              pos={[x, -0.127, 0.22]}
-              color="#C084FC"
-              roughness={0.9}
-            />
-          ))}
+        <group rotation={[0.75, -0.35, 0.05]}>
+          {/* Rolle (liegt quer), Kern sichtbar */}
+          <Part geo={G.cyl(0.13, 0.13, 0.5, 22)} rot={[0, 0, Math.PI / 2]} pos={[0, 0.1, -0.08]} color="#EFE6D0" roughness={1} />
+          <Part geo={G.cyl(0.05, 0.05, 0.505, 14)} rot={[0, 0, Math.PI / 2]} pos={[0, 0.1, -0.08]} color="#B08B5B" roughness={1} />
+          {/* abgerolltes Stück nach vorn, ganz leicht gewellt */}
+          <group position={[0, -0.04, 0.1]}>
+            <Part geo={G.wave(0.5, 0.36, 0.006, 6, 3)} rot={[-Math.PI / 2, 0, 0]} double color="#EFE6D0" roughness={1} />
+            {[-0.19, -0.06, 0.07, 0.2].map((x) => (
+              <Part key={x} geo={G.box(0.045, 0.004, 0.34, 0.001)} pos={[x, 0.008, 0]} basic color="#C9A97A" />
+            ))}
+            {(
+              [
+                [-0.125, -0.1],
+                [0.005, 0.0],
+                [0.135, -0.08],
+                [-0.125, 0.09],
+                [0.135, 0.1],
+              ] as [number, number][]
+            ).map(([x, z], i) => (
+              <Part key={i} geo={G.circle(0.028, 8)} pos={[x, 0.01, z]} rot={[-Math.PI / 2, 0, 0]} basic color="#6B8E9B" />
+            ))}
+          </group>
         </group>
       );
 

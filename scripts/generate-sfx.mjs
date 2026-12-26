@@ -1,149 +1,72 @@
 // Datei: scripts/generate-sfx.mjs
-// Erzeugt das ruhige Klangset per Synthese (WAV, 22,05 kHz, 16 Bit, mono).
+// Erzeugt das Klangset per Synthese (WAV, 44,1 kHz, 16 Bit, mono).
 // Aufruf:  node scripts/generate-sfx.mjs
 //
 // Leitbild: angenehm & dezent wie Marimba/Kalimba (Alto's Adventure,
 // Monument Valley). Alle Töne liegen in C-Dur-Pentatonik → klingen
 // miteinander immer harmonisch. Fehler = weicher, tiefer Ton (nie strafend).
+//
+// Qualität (v2): volle Abtastrate, Instrumente aus mehreren Schichten
+// (Anschlag + Körper + Ausklang, leicht verstimmte Teiltöne) und ein kleiner
+// Raumhall – voller und weniger „piepsig“. Dazu Landeklänge je Material
+// (Glas, Papier, Plastik, Metall, Bio, Rest) und Belohnungs-Klänge.
+// Bausteine: scripts/synth.mjs (gemeinsam mit der Musik).
 
-import { mkdirSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const RATE = 22050;
+import { createSynth } from "./synth.mjs";
+
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "assets", "sounds", "sfx");
 mkdirSync(OUT, { recursive: true });
 for (const f of readdirSync(OUT)) if (f.endsWith(".wav")) unlinkSync(join(OUT, f));
 
-const TAU = Math.PI * 2;
-const buf = (sec) => new Float32Array(Math.round(sec * RATE));
-
-let seed = 777;
-const noise = () => {
-  seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-  return (seed / 0x7fffffff) * 2 - 1;
-};
-
-/** Sinus-Teilton mit exponentiellem Abklingen. */
-function partial(out, { start = 0, f, vol, decay, attack = 0.002, dur = decay * 6 }) {
-  const s0 = Math.round(start * RATE);
-  const n = Math.round(dur * RATE);
-  for (let i = 0; i < n && s0 + i < out.length; i++) {
-    const t = i / RATE;
-    const env = t < attack ? t / attack : Math.exp(-(t - attack) / decay);
-    out[s0 + i] += Math.sin(TAU * f * t) * vol * env;
-  }
-}
-
-/** Marimba: Grundton + typische Obertöne (≈4× und ≈10×) + weicher Schlägel. */
-function marimba(out, { start = 0, f, vol = 0.5, decay = 0.22 }) {
-  partial(out, { start, f, vol, decay });
-  partial(out, { start, f: f * 3.93, vol: vol * 0.18, decay: decay * 0.25 });
-  partial(out, { start, f: f * 9.8, vol: vol * 0.05, decay: decay * 0.08 });
-  mallet(out, { start, vol: vol * 0.15 });
-}
-
-/** Kalimba: warmer Grundton, leichter Oberton, längeres Ausklingen. */
-function kalimba(out, { start = 0, f, vol = 0.45, decay = 0.4 }) {
-  partial(out, { start, f, vol, decay });
-  partial(out, { start, f: f * 2.0, vol: vol * 0.12, decay: decay * 0.4 });
-  partial(out, { start, f: f * 5.4, vol: vol * 0.04, decay: decay * 0.1 });
-}
-
-/** Kurzer, weicher Anschlag (gefiltertes Rauschen). */
-function mallet(out, { start = 0, vol = 0.1, dur = 0.012 }) {
-  const s0 = Math.round(start * RATE);
-  let low = 0;
-  for (let i = 0; i < dur * RATE && s0 + i < out.length; i++) {
-    low += 0.35 * (noise() - low);
-    out[s0 + i] += low * vol * (1 - i / (dur * RATE));
-  }
-}
-
-/** Luftzug: gefiltertes Rauschen mit Hüllkurve. */
-function air(out, { dur, vol, peak = 0.4, lp0 = 0.04, lp1 = 0.2 }) {
-  let low = 0;
-  let prev = 0;
-  for (let i = 0; i < out.length && i < dur * RATE; i++) {
-    const p = i / (dur * RATE);
-    const env = p < peak ? Math.sin((p / peak) * (Math.PI / 2)) : Math.cos(((p - peak) / (1 - peak)) * (Math.PI / 2));
-    low += (lp0 + (lp1 - lp0) * p) * (noise() - low);
-    const hp = low - prev * 0.7;
-    prev = low;
-    out[i] += hp * vol * env;
-  }
-}
-
-function write(name, data, level = 0.8) {
-  let peak = 0;
-  for (const v of data) peak = Math.max(peak, Math.abs(v));
-  const gain = peak > 0 ? level / peak : 1;
-  const fade = Math.min(48, data.length >> 2);
-  const pcm = Buffer.alloc(44 + data.length * 2);
-  pcm.write("RIFF", 0);
-  pcm.writeUInt32LE(36 + data.length * 2, 4);
-  pcm.write("WAVEfmt ", 8);
-  pcm.writeUInt32LE(16, 16);
-  pcm.writeUInt16LE(1, 20);
-  pcm.writeUInt16LE(1, 22);
-  pcm.writeUInt32LE(RATE, 24);
-  pcm.writeUInt32LE(RATE * 2, 28);
-  pcm.writeUInt16LE(2, 32);
-  pcm.writeUInt16LE(16, 34);
-  pcm.write("data", 36);
-  pcm.writeUInt32LE(data.length * 2, 40);
-  data.forEach((v, i) => {
-    let s = v * gain;
-    if (i < fade) s *= i / fade;
-    if (i > data.length - fade) s *= (data.length - i) / fade;
-    pcm.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(s * 32767))), 44 + i * 2);
-  });
-  writeFileSync(join(OUT, `${name}.wav`), pcm);
-  console.log(`✓ ${name}.wav  ${(data.length / RATE).toFixed(2)} s`);
-}
+const { buf, partial, mallet, marimba, kalimba, bell, air, crackle, write } = createSynth({ rate: 44100, out: OUT });
 
 // C-Dur-Pentatonik, zwei Oktaven aufwärts
 const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51];
 
-/* ── Sounds ─────────────────────────────────────────────────── */
+/* ── Grundklänge ────────────────────────────────────────────── */
 
 // Zielen: kaum hörbares Holz-Tick (Orientierung, kein Lärm)
 {
   const b = buf(0.06);
   partial(b, { f: 1800, vol: 0.4, decay: 0.008 });
-  mallet(b, { vol: 0.2, dur: 0.006 });
-  write("aim", b, 0.6);
+  mallet(b, { vol: 0.2, dur: 0.006, bright: 0.5 });
+  write("aim", b, { level: 0.6, room: 0 });
 }
 
-// Wurf: weicher, kurzer Luftzug
+// Wurf: weicher Luftzug, der leicht ansteigt (Schwung)
 {
-  const b = buf(0.26);
-  air(b, { dur: 0.26, vol: 1, peak: 0.35 });
-  write("throw", b, 0.7);
+  const b = buf(0.28);
+  air(b, { dur: 0.28, vol: 1, peak: 0.3, lp0: 0.05, lp1: 0.28 });
+  write("throw", b, { level: 0.7, room: 0.08 });
 }
 
-// Treffer: dumpfes Holz-„Tock“ (Gegenstand landet in der Tonne)
+// Treffer (allgemein): dumpfes Holz-„Tock“ mit kurzem Körper
 {
-  const b = buf(0.14);
-  partial(b, { f: 196, vol: 0.6, decay: 0.035 });
+  const b = buf(0.16);
+  partial(b, { f: 196, vol: 0.6, decay: 0.04, glide: 40, glideTime: 0.02 });
   partial(b, { f: 392, vol: 0.15, decay: 0.015 });
-  mallet(b, { vol: 0.25 });
-  write("land", b, 0.75);
+  mallet(b, { vol: 0.28, bright: 0.3 });
+  write("land", b, { level: 0.75, room: 0.12 });
 }
 
 // Serien-Noten: jeder weitere Treffer eine Stufe höher → kleine Melodie
 SCALE.forEach((f, i) => {
   const b = buf(0.6);
   marimba(b, { f, vol: 0.5, decay: 0.2 });
-  write(`note${i + 1}`, b, 0.75);
+  write(`note${i + 1}`, b, { level: 0.75, room: 0.2 });
 });
 
-// Perfekt: zwei helle Kalimba-Töne (Terz) – funkelnd, aber sanft
+// Perfekt: zwei helle Kalimba-Töne (Terz) mit Funkeln
 {
   const b = buf(0.9);
   kalimba(b, { f: 1318.51, vol: 0.4, decay: 0.32 });
   kalimba(b, { start: 0.07, f: 1567.98, vol: 0.4, decay: 0.32 });
-  write("perfect", b, 0.75);
+  bell(b, { start: 0.12, f: 3135.96, vol: 0.08, decay: 0.2 });
+  write("perfect", b, { level: 0.75, room: 0.25 });
 }
 
 // Falsch: weicher, tiefer Doppelton abwärts (G3 → E3), gedämpft
@@ -152,53 +75,54 @@ SCALE.forEach((f, i) => {
   partial(b, { f: 196, vol: 0.5, decay: 0.09, attack: 0.008 });
   partial(b, { start: 0.12, f: 164.81, vol: 0.5, decay: 0.12, attack: 0.008 });
   partial(b, { start: 0.12, f: 329.63, vol: 0.08, decay: 0.05 });
-  write("wrong", b, 0.65);
+  write("wrong", b, { level: 0.65, room: 0.12 });
 }
 
-// Fieber: schnelles Kalimba-Arpeggio aufwärts + leiser Luftzug
+// Fieber: schnelles Kalimba-Arpeggio aufwärts
 {
   const b = buf(1.1);
   SCALE.forEach((f, i) => kalimba(b, { start: i * 0.055, f, vol: 0.35, decay: 0.3 }));
-  write("fever", b, 0.75);
+  write("fever", b, { level: 0.75, room: 0.25 });
 }
 
 // Level-Aufstieg: warmes Arpeggio C–E–G–C mit Nachklang
 {
   const b = buf(1.4);
   [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => kalimba(b, { start: i * 0.11, f, vol: 0.45, decay: 0.5 }));
-  write("levelup", b, 0.8);
+  write("levelup", b, { level: 0.8, room: 0.28 });
 }
 
-// Rundenende: ruhiger Akkord (C–E–G), angenehmer Abschluss
+// Rundenende: ruhiger Akkord (C–E–G–C), angenehmer Abschluss
 {
   const b = buf(1.6);
   [261.63, 329.63, 392, 523.25].forEach((f, i) => kalimba(b, { start: i * 0.04, f, vol: 0.35, decay: 0.6 }));
-  write("end", b, 0.75);
+  write("end", b, { level: 0.75, room: 0.3 });
 }
 
-// Countdown-Tick (letzte Sekunden): leises Holz
+// Countdown-Tick (letzte Sekunden): Holz, leicht gespannt
 {
-  const b = buf(0.05);
-  partial(b, { f: 1400, vol: 0.5, decay: 0.01 });
-  write("tick", b, 0.55);
+  const b = buf(0.06);
+  partial(b, { f: 1400, vol: 0.5, decay: 0.012 });
+  mallet(b, { vol: 0.15, dur: 0.004, bright: 0.6 });
+  write("tick", b, { level: 0.55, room: 0 });
 }
 
 // Menü-Tipp
 {
-  const b = buf(0.05);
-  partial(b, { f: 1046.5, vol: 0.4, decay: 0.012 });
-  mallet(b, { vol: 0.1, dur: 0.005 });
-  write("tap", b, 0.5);
+  const b = buf(0.06);
+  partial(b, { f: 1046.5, vol: 0.4, decay: 0.014 });
+  mallet(b, { vol: 0.1, dur: 0.005, bright: 0.5 });
+  write("tap", b, { level: 0.5, room: 0.06 });
 }
 
-/* ── Zielwurf (am Ende, damit die Töne oben unverändert bleiben) ── */
+/* ── Zielwurf ──────────────────────────────────────────────── */
 
-// Zielwurf-Swish: luftiges „Netz“-Rauschen, oben ein kleines Funkeln
+// Swish: luftiges „Netz“-Rauschen, oben ein kleines Funkeln
 {
-  const b = buf(0.36);
+  const b = buf(0.38);
   air(b, { dur: 0.32, vol: 1, peak: 0.22, lp0: 0.12, lp1: 0.45 });
-  partial(b, { start: 0.05, f: 2093, vol: 0.12, decay: 0.08 });
-  write("swish", b, 0.7);
+  bell(b, { start: 0.05, f: 2093, vol: 0.1, decay: 0.12 });
+  write("swish", b, { level: 0.7, room: 0.15 });
 }
 
 // Rand-Treffer: hohles Kunststoff-„Klong“ (Tonhöhe folgt der Wucht per rate)
@@ -207,8 +131,8 @@ SCALE.forEach((f, i) => {
   partial(b, { f: 330, vol: 0.55, decay: 0.06 });
   partial(b, { f: 831, vol: 0.2, decay: 0.035 });
   partial(b, { f: 1479, vol: 0.06, decay: 0.015 });
-  mallet(b, { vol: 0.3, dur: 0.008 });
-  write("rim", b, 0.7);
+  mallet(b, { vol: 0.3, dur: 0.008, bright: 0.45 });
+  write("rim", b, { level: 0.7, room: 0.12 });
 }
 
 // Deckel: tieferes, dumpfes „Tock“ (großes Kunststoffteil)
@@ -216,45 +140,94 @@ SCALE.forEach((f, i) => {
   const b = buf(0.24);
   partial(b, { f: 150, vol: 0.6, decay: 0.05 });
   partial(b, { f: 310, vol: 0.18, decay: 0.022 });
-  mallet(b, { vol: 0.35, dur: 0.012 });
-  write("lid", b, 0.7);
+  mallet(b, { vol: 0.35, dur: 0.012, bright: 0.3 });
+  write("lid", b, { level: 0.7, room: 0.12 });
 }
 
 // Fehlwurf: weiches „Plopp“ mit fallender Tonhöhe – nie strafend
 {
   const b = buf(0.16);
-  let phase = 0;
-  for (let i = 0; i < b.length; i++) {
-    const t = i / RATE;
-    const f = 180 + 260 * Math.exp(-t / 0.03);
-    phase += (TAU * f) / RATE;
-    b[i] += Math.sin(phase) * 0.6 * Math.exp(-t / 0.045);
-  }
-  write("plop", b, 0.6);
+  partial(b, { f: 180, vol: 0.6, decay: 0.045, glide: 260, glideTime: 0.03 });
+  write("plop", b, { level: 0.6, room: 0.08 });
 }
 
-/* ── Trickwürfe ─────────────────────────────────────────────── */
+/* ── Landen je Material (was man wirft, hört man) ─────────────── */
 
-// Trampolin: federndes „Boing“ (Tonhöhe steigt, leichtes Vibrato)
+// Glas: helles Klirren (unharmonisch, zwei leicht versetzte Anschläge)
 {
-  const b = buf(0.42);
-  let phase = 0;
-  for (let i = 0; i < b.length; i++) {
-    const t = i / RATE;
-    const f = 190 + 330 * (1 - Math.exp(-t / 0.06)) + 14 * Math.sin(TAU * 22 * t);
-    phase += (TAU * f) / RATE;
-    b[i] += Math.sin(phase) * 0.55 * Math.exp(-t / 0.13) * Math.min(t / 0.004, 1);
-  }
-  write("boing", b, 0.65);
+  const b = buf(0.5);
+  bell(b, { f: 2350, vol: 0.32, decay: 0.16 });
+  bell(b, { start: 0.035, f: 3120, vol: 0.18, decay: 0.12 });
+  mallet(b, { vol: 0.3, dur: 0.006, bright: 0.85 });
+  partial(b, { f: 210, vol: 0.25, decay: 0.03 });
+  write("matGlass", b, { level: 0.7, room: 0.18 });
 }
 
-// Auto: dumpfes Blech-„Bong“ (unharmonische Teiltöne)
+// Papier: kurzes Rascheln
 {
-  const b = buf(0.45);
-  partial(b, { f: 112, vol: 0.5, decay: 0.09 });
-  partial(b, { f: 241, vol: 0.28, decay: 0.07 });
-  partial(b, { f: 397, vol: 0.18, decay: 0.05 });
-  partial(b, { f: 583, vol: 0.1, decay: 0.035 });
-  mallet(b, { vol: 0.35, dur: 0.015 });
-  write("car", b, 0.7);
+  const b = buf(0.3);
+  air(b, { dur: 0.22, vol: 0.5, peak: 0.15, lp0: 0.25, lp1: 0.5 });
+  crackle(b, { dur: 0.2, count: 26, vol: 0.35, bright: 0.7 });
+  partial(b, { f: 160, vol: 0.2, decay: 0.03 });
+  write("matPaper", b, { level: 0.65, room: 0.08 });
+}
+
+// Plastik: Knistern + hohles „Plopp“
+{
+  const b = buf(0.3);
+  crackle(b, { dur: 0.12, count: 12, vol: 0.3, bright: 0.55 });
+  partial(b, { start: 0.01, f: 420, vol: 0.45, decay: 0.035, glide: 180, glideTime: 0.015 });
+  partial(b, { start: 0.01, f: 950, vol: 0.12, decay: 0.02 });
+  write("matPlastic", b, { level: 0.65, room: 0.1 });
+}
+
+// Metall: kurzes Scheppern (Dose)
+{
+  const b = buf(0.5);
+  [523, 1347, 2210, 3170].forEach((f, i) => partial(b, { f, vol: 0.32 / (1 + i * 0.7), decay: 0.12 / (1 + i * 0.5) }));
+  mallet(b, { vol: 0.35, dur: 0.01, bright: 0.7 });
+  partial(b, { f: 180, vol: 0.25, decay: 0.03 });
+  write("matMetal", b, { level: 0.7, room: 0.15 });
+}
+
+// Bio: weicher, satter Plumps
+{
+  const b = buf(0.25);
+  partial(b, { f: 95, vol: 0.7, decay: 0.06, glide: 70, glideTime: 0.02 });
+  air(b, { dur: 0.08, vol: 0.25, peak: 0.1, lp0: 0.06, lp1: 0.1 });
+  write("matBio", b, { level: 0.7, room: 0.08 });
+}
+
+// Restmüll: dumpfer Schlag
+{
+  const b = buf(0.22);
+  partial(b, { f: 135, vol: 0.65, decay: 0.05, glide: 60, glideTime: 0.015 });
+  mallet(b, { vol: 0.35, dur: 0.014, bright: 0.25 });
+  write("matRest", b, { level: 0.7, room: 0.1 });
+}
+
+/* ── Belohnungen ───────────────────────────────────────────── */
+
+// Sterne im Ergebnis: drei aufsteigende Funkel-Töne (E6, G6, C7)
+[1318.51, 1567.98, 2093].forEach((f, i) => {
+  const b = buf(0.7);
+  kalimba(b, { f, vol: 0.4, decay: 0.3 });
+  bell(b, { start: 0.02, f: f * 2, vol: 0.06, decay: 0.15 });
+  write(`star${i + 1}`, b, { level: 0.72, room: 0.25 });
+});
+
+// Combo steigt: drei schnelle Töne aufwärts (G–C–E), per rate höher je Stufe
+{
+  const b = buf(0.6);
+  [783.99, 1046.5, 1318.51].forEach((f, i) => marimba(b, { start: i * 0.05, f, vol: 0.42, decay: 0.16 }));
+  write("comboUp", b, { level: 0.75, room: 0.2 });
+}
+
+// Neue Wurfspur freigeschaltet: kleine Fanfare + Glitzern
+{
+  const b = buf(1.6);
+  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => kalimba(b, { start: i * 0.09, f, vol: 0.42, decay: 0.45 }));
+  [1046.5, 1318.51, 1567.98].forEach((f) => kalimba(b, { start: 0.42, f, vol: 0.3, decay: 0.7 }));
+  for (let k = 0; k < 8; k++) bell(b, { start: 0.45 + k * 0.06, f: 2093 * (1 + (k % 4) * 0.25), vol: 0.05, decay: 0.12 });
+  write("unlock", b, { level: 0.8, room: 0.3 });
 }
