@@ -5,6 +5,23 @@ Die alte Roadmap (R1–R10, mit allen Commit-Kürzeln) liegt unverändert in
 und in welcher Reihenfolge wir dahin kommen. Aufgaben heißen jetzt **F1…**; übernommene
 alte Punkte stehen mit ihrer alten Nummer (z. B. „← R6b“).
 
+## Lauf 26.12. abends (bis 23 Uhr) – Spielgefühl & Online-Anzeigen
+
+Erledigt (live auf auto + preview):
+- [x] Zeit-Sprint: nächster Gegenstand sofort, kleine Vorschau „Danach“, kein Anhalten nach Daneben (nur 0,5 s nach falscher Tonne), Serie „🔥 5 in Folge“ (c704a47)
+- [x] Allzeit-Rekord für Survival und Zeit-Sprint im Online-Menü (14c71b5, c704a47)
+- [x] Online-Runden: eine schlanke Tafel oben statt verstreuter Fenster – Survival nur Punkte, Sprint Punkte + Zeit, Ghost Du · x/10 · Ghost (518c78c)
+- [x] Ergebnis-Bildschirm: Zahl zählt hoch, Häkchen gleiten herein, Pille ploppt, Weiter-Knopf atmet (518c78c)
+
+Verworfen (Zweig `verworfen-ueberholen`, Tester 5/10) – neu angehen mit:
+- [ ] Überholen-Meldung im Sprint: eigener breiter Float (FloatingText ist nur 100 px breit), feste Höhe über allen
+  Tonnen; erst melden, wenn der Ghost einmal echt vorne lag; gegen den Übungs-Ghost Text „Du liegst vorne!“.
+
+Offen (Ideen aus den Tests):
+- [ ] „Neuer Rekord!“-Moment am Rundenende (Sprint/Survival); Rekord auch beim Abbrechen speichern?
+- [ ] Sprint-Sperre nach falscher Tonne ab dem Wurf statt ab der Landung rechnen
+- [ ] Ganze App flüssiger: Nutzer fragen, wo es ruckelt (Laden, Bereichswechsel, Werfen) und dort messen
+
 ## Feedback 23.12. (Testerin/Tester „app philipp“)
 
 - [x] Schrift auf den Tonnen deutlicher, einheitliche Höhe, „P“-Glitch (Kerbe im P: GDI+-Füllmodus

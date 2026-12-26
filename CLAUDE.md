@@ -212,3 +212,8 @@ wenig Deutsch, nie strafend.
   nicht tonnenbreit unten.
 - Web-Server für Bilder: ein mit `&` gestarteter Server hält Port 8095 und liefert nur leere Seiten – vor dem Neustart den
   Prozess auf dem Port beenden (TaskStop reicht nicht), dann mit run_in_background starten.
+- Runden-Anzeigen (Nutzer 26.12.): oben nur das Nötigste, in EINER Tafel (components/game/versus-board.tsx) – keine
+  verstreuten Fenster. ResultScreen zählt die Zahl selbst hoch; Aufrufer, die schon zählen (end-screen), setzen
+  `countUp={false}`. FloatingText ist nur 100 px breit – lange Meldungen brauchen einen eigenen Stil.
+- Edit-Skripte: Dateien haben teils gemischte Zeilenenden (LF + CRLF) – erst den Text wie geschrieben suchen, nur bei
+  Fehlschlag auf CRLF umstellen.
