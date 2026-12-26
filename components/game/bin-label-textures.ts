@@ -7,6 +7,8 @@ import * as THREE from "three";
 import { type BinKey } from "@/constants/theme";
 import { type Language } from "@/i18n";
 
+import { loadTracked } from "./texture-tracker";
+
 const SOURCES: Record<Language, Partial<Record<BinKey, number>>> = {
   de: {
     bio: require("../../assets/labels/bio-de.png"),
@@ -14,6 +16,7 @@ const SOURCES: Record<Language, Partial<Record<BinKey, number>>> = {
     rest: require("../../assets/labels/rest-de.png"),
     papier: require("../../assets/labels/papier-de.png"),
     glas: require("../../assets/labels/glas-de.png"),
+    sonder: require("../../assets/labels/sonder-de.png"),
   },
   en: {
     bio: require("../../assets/labels/bio-en.png"),
@@ -21,11 +24,11 @@ const SOURCES: Record<Language, Partial<Record<BinKey, number>>> = {
     rest: require("../../assets/labels/rest-en.png"),
     papier: require("../../assets/labels/papier-en.png"),
     glas: require("../../assets/labels/glas-en.png"),
+    sonder: require("../../assets/labels/sonder-en.png"),
   },
 };
 
 const cache = new Map<string, THREE.Texture>();
-const loader = new THREE.TextureLoader();
 
 /** Textur der Beschriftung. Lädt im Hintergrund; `texture.image` ist erst
  *  danach gesetzt (bis dahin die Beschriftung ausblenden). */
@@ -35,8 +38,7 @@ export function binLabelTexture(key: BinKey, lang: Language): THREE.Texture | nu
   const id = `${key}-${lang}`;
   let texture = cache.get(id);
   if (!texture) {
-    // R3F (native) lädt Asset-Module über expo-asset – daher die Modul-ID als „URL“
-    texture = loader.load(source as unknown as string);
+    texture = loadTracked(source);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 4;
     cache.set(id, texture);

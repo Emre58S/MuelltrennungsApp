@@ -137,17 +137,17 @@ export const BinColors: Record<
   sonder: { fill: "#B3261E", on: "#FFFFFF", icon: "🔋" },
 };
 
-// ── Schrift: Atkinson Hyperlegible Next ───────────────────────────────
-// Vom Braille Institute für maximale Unterscheidbarkeit der Zeichen
-// entwickelt (I/l/1, O/0, Umlaute) – hilft Menschen, die Deutsch oder das
-// lateinische Alphabet noch lernen. Eine Familie, wenige Stärken.
+// ── Schrift: Fredoka – eine Familie für die ganze App ─────────────────
+// Feedback 23.12. („zu viele verschiedene Schriftarten“, alles einheitlich): früher Atkinson
+// Hyperlegible für Fließtext und Fredoka für Titel/Knöpfe/Schilder – jetzt überall die runde
+// Fredoka (gut lesbar, klare Umlaute). Fredoka hat kein ExtraBold → Bold.
 
 export const FontFamily = {
-  regular: "AtkinsonHyperlegibleNext_400Regular",
-  medium: "AtkinsonHyperlegibleNext_500Medium",
-  semibold: "AtkinsonHyperlegibleNext_600SemiBold",
-  bold: "AtkinsonHyperlegibleNext_700Bold",
-  extrabold: "AtkinsonHyperlegibleNext_800ExtraBold",
+  regular: "Fredoka_400Regular",
+  medium: "Fredoka_500Medium",
+  semibold: "Fredoka_600SemiBold",
+  bold: "Fredoka_700Bold",
+  extrabold: "Fredoka_700Bold",
 } as const;
 
 export type TypeVariant =
@@ -210,35 +210,6 @@ export const Shadow = Platform.select({
   },
   default: { elevation: 2 },
 });
-
-/* ═════════════════════════════════════════════════════════════
- * ALT – wird schrittweise ersetzt (login, register, tutorial,
- * alte Template-Komponenten). Nicht in neuem Code verwenden.
- * ═════════════════════════════════════════════════════════════ */
-
-export const AppColors = {
-  bg: "#0B1120",
-  card: "#151E32",
-  cardLight: "#1E2A45",
-  cardBorder: "#2A3A5C",
-  textPrimary: "#FFFFFF",
-  textSecondary: "#9AA7C2",
-  textMuted: "#7C8CA8",
-  textSubtle: "#C4CDE0",
-  green: "#2ECC71",
-  blue: "#3B82F6",
-  purple: "#A855F7",
-  indigo: "#6366F1",
-  yellow: "#F5C518",
-  red: "#EF4444",
-  orange: "#F59E0B",
-  biompiell: "#8B5E34",
-  papier: "#3B82F6",
-  gelberSack: "#F5C518",
-  glas: "#2ECC71",
-  restmuell: "#4B5563",
-  sondermuell: "#EF4444",
-} as const;
 
 export const FontSize = {
   xs: 12,
