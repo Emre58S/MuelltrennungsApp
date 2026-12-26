@@ -722,6 +722,8 @@ export const en: Translations = {
   "online.today": "Today: {n}",
   "survival.recordShort": "Record: {n}",
   "versus.item": "Item",
+  "versus.overtake": "You overtake {name}!",
+  "versus.ahead": "You're ahead!",
   "sprint.row": "🔥 {n} in a row!",
   "online.todayNone": "Today: –",
   "online.ghostShort": "Race your best run or a friend",

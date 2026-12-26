@@ -47,7 +47,7 @@ import { ResultScreen } from "@/components/game/result-screen";
 import { noEmoji, WoodButton, WoodLearn, WoodPill, WoodRules, WoodText, WoodTitle, useIntroOnce } from "@/components/game/wood-ui";
 import { ONLINE_SCENE } from "@/components/game/world-scene";
 import { Banner, BinNameTags, FloatingText, type FloatText } from "@/components/game/hud";
-import { VersusBoard } from "@/components/game/versus-board";
+import { Cheer, VersusBoard } from "@/components/game/versus-board";
 import {
   createBus,
   queueBinEvent,
@@ -117,6 +117,8 @@ const END_MS = 1100;
 const THROW_GAP_MS = 400;
 /** Survival: nur gegen Doppelwischen – die Zeit je Gegenstand ist ohnehin knapp (ms). */
 const SURVIVAL_GAP_MS = 150;
+/** Überholen: höchstens so oft melden (ms). */
+const OVERTAKE_GAP_MS = 5000;
 /** Sprint: kurze Greif-Sperre nach falscher Tonne – kaum spürbar, aber wahlloses Dauerwischen lohnt nicht (ms). */
 const WRONG_LOCK_MS = 500;
 
@@ -212,7 +214,7 @@ export function SprintRound({
   /** Suche läuft noch (nur mit eingerichtetem Server) – ruhiger Hinweis statt Springen. */
   const [searching, setSearching] = useState(leaderboardReady);
   /** Ghost für die Zeitgeber der Runde (nach jedem Zeichnen aktuell, siehe unten). */
-  const ghostRef = useRef({ ghost: practice, ghostName: "" });
+  const ghostRef = useRef({ ghost: practice, ghostName: "", practiceGhost: true });
   useEffect(() => {
     if (!loaded) return;
     let alive = true;
@@ -229,7 +231,7 @@ export function SprintRound({
         const run = survival ? survivalRun(day, throws, found.ms ?? 0) : sprintRun(day, throws);
         if (run.throws.length === 0) return;
         // Sofort auch für den Anpfiff merken – kommt er vor dem nächsten Zeichnen, fliegt sonst der alte Ghost
-        ghostRef.current = { ghost: run, ghostName: found.name };
+        ghostRef.current = { ghost: run, ghostName: found.name, practiceGhost: false };
         setRival({ name: found.name, run });
       })
       .catch(() => undefined)
@@ -245,7 +247,7 @@ export function SprintRound({
   const ghostName = vsRival ? rival.name : best ? t("ghost.name") : t("ghost.practiceName");
   // Zeitgeber lesen den Ghost erst beim Anpfiff (ghostRef) – ein Gegner, der im 3-2-1 ankommt, fliegt mit
   useEffect(() => {
-    ghostRef.current = { ghost, ghostName };
+    ghostRef.current = { ghost, ghostName, practiceGhost: !vsRival && !best };
   });
 
   const [phase, setPhase] = useState<Phase>("ready");
@@ -268,6 +270,11 @@ export function SprintRound({
   const outAt = useRef(0);
   const startRef = useRef(0);
   const myThrows = useRef<GhostThrow[]>([]);
+  /** Überholen (Nutzer 26.12.: süchtig machen): Treffer beider Seiten; gemeldet wird nur das eigene Vorbeiziehen. */
+  // behind = der Ghost lag schon einmal echt vorne (nur dann ist ein Vorbeiziehen ein Überholen)
+  const race = useRef({ me: 0, ghost: 0, behind: false, at: 0 });
+  /** Kurze Jubel-Zeile unter der Tafel (Überholen). */
+  const [cheer, setCheer] = useState<{ id: number; text: string } | null>(null);
   /** Vor diesem Zeitpunkt zählt kein neuer Wurf (THROW_GAP_MS). */
   const lockUntil = useRef(0);
   /** Lauf per „Beenden“ verworfen – dann wird nichts gespeichert. */
@@ -325,7 +332,7 @@ export function SprintRound({
     const spec: ThrowSpec = { id: ++ids.current, item: it, binIndex: g.bin, hit: g.correct, perfect: false, glow: false, ghost: true };
     flying.current.set(spec.id, { hit: g.correct, bin: g.bin, item: it, ghost: true });
     queueThrow(bus.current, spec);
-    // Ghost-Punkte stehen nicht mehr oben (Nutzer 26.12.: nur das Nötige) – erst am Ende
+    // Ghost-Punkte stehen nicht mehr oben (Nutzer 26.12.: nur das Nötige) – erst am Ende (gezählt bei seiner Landung)
   };
 
   const finish = () => {
@@ -409,6 +416,8 @@ export function SprintRound({
       const now = Date.now();
       startRef.current = now;
       setStartedAt(now);
+      race.current = { me: 0, ghost: 0, behind: false, at: 0 };
+      setCheer(null);
       showItem(0, 0);
       const { ghost: g0, ghostName: name } = ghostRef.current;
       for (const g of g0.throws) later(() => ghostThrow(g), g.ms);
@@ -515,7 +524,21 @@ export function SprintRound({
     myThrows.current.push({ i: thrownI, ms: at, bin, correct });
     if (correct) {
       setMe((n) => n + 1);
+      const r = race.current;
+      r.me += 1;
       const top = layout.binTops[bin];
+      // Überholt: eigene Zeile unter der Tafel (nicht als Banner – „gehört in …“ bleibt stehen);
+      // höchstens alle 5 s – ein unterdrücktes Überholen wird nicht nachgeholt
+      if (r.behind && r.me > r.ghost) {
+        r.behind = false;
+        if (Date.now() - r.at > OVERTAKE_GAP_MS) {
+          r.at = Date.now();
+          sfx("unlock");
+          const name = ghostRef.current.ghostName;
+          const practiceGhost = ghostRef.current.practiceGhost;
+          setCheer({ id: ++ids.current, text: `⚡ ${practiceGhost ? t("versus.ahead") : t("versus.overtake", { name })}` });
+        }
+      }
       setFloats((fl) => [...fl.slice(-5), { id: ++ids.current, x: top.x, y: top.y, text: "+1", color: "#FFE07A" }]);
       // Saftig: alle 5 in Folge gibt es Klang + Meldung (Treffer-Vibration kommt schon beim Landen)
       streak.current += 1;
@@ -550,7 +573,13 @@ export function SprintRound({
       flying.current.delete(id);
       const { item: it, ghost: isGhost } = thrown;
       if (isGhost) {
-        if (thrown.hit) queueBinEvent(b, thrown.bin, "bump");
+        if (thrown.hit) {
+          queueBinEvent(b, thrown.bin, "bump");
+          // Erst wenn der Ghost echt vorne liegt, ist das nächste Vorbeiziehen ein Überholen (Ausgleich zählt nicht)
+          const r = race.current;
+          r.ghost += 1;
+          if (r.ghost > r.me) r.behind = true;
+        }
         return;
       }
       // Eigener Greif-Wurf: die Physik sagt, in welcher Tonne er liegt
@@ -693,6 +722,12 @@ export function SprintRound({
           <View style={styles.topSpacer} />
         </View>
       </View>
+
+      {cheer && phase === "play" && (
+        <View pointerEvents="none" style={[styles.cheerWrap, { top: insets.top + 66 }]}>
+          <Cheer key={cheer.id} text={cheer.text} />
+        </View>
+      )}
 
       {banner && (
         <View pointerEvents="none" style={[styles.bannerWrap, { top: insets.top + 120 }]}>
@@ -988,6 +1023,7 @@ const styles = StyleSheet.create({
   top: { position: "absolute", top: 0, left: Spacing.md, right: Spacing.md, gap: Spacing.sm },
   topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: Spacing.sm },
   topSpacer: { width: 44 },
+  cheerWrap: { position: "absolute", left: Spacing.md, right: Spacing.md, alignItems: "center" },
   counter: { minWidth: 52, alignItems: "center" },
   bannerWrap: { position: "absolute", left: 0, right: 0 },
   overlayRow: { position: "absolute", left: Spacing.md, right: Spacing.md, alignItems: "center", gap: Spacing.xs },

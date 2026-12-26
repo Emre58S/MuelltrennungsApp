@@ -73,6 +73,28 @@ function TimeCell({ caption, since, stop, total }: { caption: string; since: num
   return <TextCell caption={caption} value={`${shown} s`} color={since !== null && shown <= 5 ? WARN : INK} />;
 }
 
+/** Kurze Jubel-Zeile (z. B. Überholen): ploppt auf, steht kurz, blendet aus – volle Breite, eine Zeile. */
+export function Cheer({ text }: { text: string }) {
+  const { reduceMotion } = useAppSettings();
+  const [k] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    Animated.sequence([
+      Animated.timing(k, { toValue: 1, duration: reduceMotion ? 120 : 260, easing: Easing.out(Easing.back(2)), useNativeDriver: true }),
+      Animated.delay(1100),
+      Animated.timing(k, { toValue: 2, duration: 300, useNativeDriver: true }),
+    ]).start();
+  }, [k, reduceMotion]);
+  const opacity = k.interpolate({ inputRange: [0, 0.5, 1, 2], outputRange: [0, 1, 1, 0] });
+  const scale = reduceMotion ? 1 : k.interpolate({ inputRange: [0, 1, 2], outputRange: [0.6, 1, 1] });
+  return (
+    <Animated.View style={[styles.cheer, { opacity, transform: [{ scale }] }]} accessibilityLiveRegion="polite">
+      <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit style={styles.cheerText}>
+        {text}
+      </Text>
+    </Animated.View>
+  );
+}
+
 export function VersusBoard({
   me,
   meLabel,
@@ -142,4 +164,14 @@ const styles = StyleSheet.create({
   rule: { width: 1, marginVertical: 6, backgroundColor: "rgba(122,74,36,0.25)" },
   caption: { fontFamily: "Fredoka_600SemiBold", fontSize: 11, color: SOFT },
   value: { fontFamily: "Fredoka_700Bold", fontSize: 21, lineHeight: 25, color: INK, fontVariant: ["tabular-nums"] },
+  cheer: {
+    maxWidth: "100%",
+    paddingHorizontal: 14,
+    paddingVertical: 4,
+    borderRadius: 14,
+    backgroundColor: "#2C70C4",
+    borderColor: "#1D4470",
+    borderWidth: 1.5,
+  },
+  cheerText: { fontFamily: "Fredoka_700Bold", fontSize: 17, color: "#FFFFFF" },
 });

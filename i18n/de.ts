@@ -721,6 +721,8 @@ export const de = {
   "online.today": "Heute: {n}",
   "survival.recordShort": "Rekord: {n}",
   "versus.item": "Gegenstand",
+  "versus.overtake": "Du überholst {name}!",
+  "versus.ahead": "Du liegst vorne!",
   "sprint.row": "🔥 {n} in Folge!",
   "online.todayNone": "Heute: –",
   "online.ghostShort": "Gegen deinen besten Lauf oder einen Freund",
