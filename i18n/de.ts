@@ -720,6 +720,7 @@ export const de = {
   "online.tag.survival": "Kein Fehler · gegen einen Spieler",
   "online.today": "Heute: {n}",
   "survival.recordShort": "Rekord: {n}",
+  "sprint.row": "🔥 {n} in Folge!",
   "online.todayNone": "Heute: –",
   "online.ghostShort": "Gegen deinen besten Lauf oder einen Freund",
   "online.play": "Spielen",

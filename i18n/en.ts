@@ -721,6 +721,7 @@ export const en: Translations = {
   "online.tag.survival": "No mistakes · against a player",
   "online.today": "Today: {n}",
   "survival.recordShort": "Record: {n}",
+  "sprint.row": "🔥 {n} in a row!",
   "online.todayNone": "Today: –",
   "online.ghostShort": "Race your best run or a friend",
   "online.play": "Play",

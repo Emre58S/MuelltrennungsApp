@@ -95,11 +95,11 @@ import {
   getMissionDay,
   getSprintBest,
   getSurvivalBest,
-  getSurvivalRecord,
+  getRunRecord,
   queueOnlineMission,
   saveSprintBest,
   saveSurvivalBest,
-  saveSurvivalRecord,
+  saveRunRecord,
   todayKey,
 } from "@/utils/storage";
 
@@ -116,10 +116,8 @@ const END_MS = 1100;
 const THROW_GAP_MS = 400;
 /** Survival: nur gegen Doppelwischen – die Zeit je Gegenstand ist ohnehin knapp (ms). */
 const SURVIVAL_GAP_MS = 150;
-/** Sprint: höchstens so viele eigene Würfe gleichzeitig in der Luft (Fehler bremsen sonst zu spät). */
-const MAX_OWN_IN_AIR = 2;
-/** Nach einem Fehlwurf: so lange bleibt Zeit für den Lern-Hinweis (ms). */
-const WRONG_PAUSE_MS = 1500;
+/** Sprint: kurze Greif-Sperre nach falscher Tonne – kaum spürbar, aber wahlloses Dauerwischen lohnt nicht (ms). */
+const WRONG_LOCK_MS = 500;
 
 /** Survival: nach dem Ausscheiden Zeit zum Lesen des Lern-Hinweises (ms). */
 const OUT_MS = 1800;
@@ -184,14 +182,13 @@ export function SprintRound({
       .catch(() => undefined)
       .finally(() => setLoaded(true));
   }, [day, kind]);
-  // Survival: Allzeit-Rekord – dezent oben in der Runde (Nutzer 26.12.)
+  // Allzeit-Rekord – dezent oben in der Runde (Nutzer 26.12.: Survival und Zeit-Sprint)
   const [record, setRecord] = useState(0);
   useEffect(() => {
-    if (!survival) return;
-    getSurvivalRecord()
+    getRunRecord(kind)
       .then(setRecord)
       .catch(() => undefined);
-  }, [survival]);
+  }, [kind]);
   const recordNow = Math.max(record, best?.correct ?? 0);
   const phaseRef = useRef<Phase>("ready");
   // Tagesmissionen: ist „1 Online-Runde“ heute noch offen? (fürs Ende)
@@ -335,9 +332,9 @@ export function SprintRound({
     const run = survival ? survivalRun(day, myThrows.current, outAt.current) : sprintRun(day, inOrder(myThrows.current, correctBins, bins.length));
     const newBest = !quitting.current && run.correct > 0 && (!best || run.correct > best.correct);
     if (newBest) KIND[kind].saveBest(JSON.stringify(run)).catch(() => undefined);
-    if (survival && !quitting.current && run.correct > recordNow) {
+    if (!quitting.current && run.correct > recordNow) {
       setRecord(run.correct);
-      saveSurvivalRecord(run.correct).catch(() => undefined);
+      saveRunRecord(kind, run.correct).catch(() => undefined);
     }
     let mission: EndInfo["mission"] = null;
     if (!quitting.current) {
@@ -483,11 +480,8 @@ export function SprintRound({
     if (binDef) showBanner(t("duel.belongsIn", { item: itemName(current), bin: t(binDef.labelKey) }), survival ? OUT_MS : 1500);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => undefined);
   };
-  /** Sprint nach Fehler oder daneben: Hinweis + kurze Greif-Sperre (kein wahlloses Dauerwischen). */
-  const teach = (current: Item) => {
-    showBelongs(current);
-    lockUntil.current = Math.max(lockUntil.current, Date.now() + WRONG_PAUSE_MS * 0.6);
-  };
+  /** Treffer in Folge (für die Serien-Meldung). */
+  const streak = useRef(0);
   /** Eigener Wurf gelandet: in einer Tonne → zählt (richtig/falsch); daneben → Survival vorbei, Sprint zählt es wie falsch. */
   const resolveLand = (current: Item, at: number, outcome?: LandOutcome, thrownI = index) => {
     // Deckel zu erst, wenn kein eigener Wurf mehr fliegt (Ghost-Würfe zählen nicht)
@@ -496,6 +490,7 @@ export function SprintRound({
       closeLids.current();
     }
     if (phaseRef.current !== "play") return;
+    if (!outcome || outcome.bin === null || bins[outcome.bin].category !== current.category) streak.current = 0;
     if (!outcome || outcome.bin === null) {
       // Daneben: kurz zeigen, wo
       sfx("plop");
@@ -512,8 +507,9 @@ export function SprintRound({
       }
       // Sprint: der nächste liegt schon bereit – daneben zählt wie falsch (kein Punkt); im Lauf-Code als falsche Tonne
       const right = binOf(current);
+      // Nutzer 26.12.: kein Anhalten – sofort weiterwerfen; Hinweis, wohin es gehört, bleibt
       myThrows.current.push({ i: thrownI, ms: at, bin: (Math.max(right, 0) + 1) % bins.length, correct: false });
-      teach(current);
+      showBelongs(current);
       return;
     }
     const bin = outcome.bin;
@@ -523,20 +519,20 @@ export function SprintRound({
       setMe((n) => n + 1);
       const top = layout.binTops[bin];
       setFloats((fl) => [...fl.slice(-5), { id: ++ids.current, x: top.x, y: top.y, text: "+1", color: "#FFE07A" }]);
+      // Saftig: alle 5 in Folge gibt es Klang + Meldung (Treffer-Vibration kommt schon beim Landen)
+      streak.current += 1;
+      if (streak.current % 5 === 0) {
+        sfx("comboUp");
+        const n = streak.current;
+        setFloats((fl) => [...fl.slice(-5), { id: ++ids.current, x: top.x, y: top.y - 50, text: t("sprint.row", { n }), color: "#FFB347" }]);
+      }
       if (survival) showItem(index + 1, Date.now() - startRef.current);
       return;
     }
-    if (survival) {
-      showBelongs(current);
-      out("wrong");
-      return;
-    }
-    teach(current);
-  };
-  const ownInAir = () => {
-    let n = 0;
-    for (const f of flying.current.values()) if (!f.ghost) n += 1;
-    return n;
+    // Survival: Runde vorbei; Sprint: Hinweis und nur eine ganz kurze Greif-Sperre
+    showBelongs(current);
+    if (survival) out("wrong");
+    else lockUntil.current = Math.max(lockUntil.current, Date.now() + WRONG_LOCK_MS);
   };
   const landRef = useRef(resolveLand);
   useLayoutEffect(() => {
@@ -625,7 +621,7 @@ export function SprintRound({
     canGrab: () =>
       phaseRef.current === "play" &&
       !!item &&
-      (survival ? !inAir.current : ownInAir() < MAX_OWN_IN_AIR) &&
+      (!survival || !inAir.current) &&
       Date.now() >= lockUntil.current,
     assist: () => undefined,
     onThrow: (shot, spin) => throwRef.current(shot, spin),
@@ -699,7 +695,7 @@ export function SprintRound({
             <HudPill label="VS" sub={`👻 ${ghostName}`} />
           )}
         </View>
-        {survival && recordNow > 0 && phase !== "end" && (
+        {recordNow > 0 && phase !== "end" && (
           <Text allowFontScaling={false} style={[styles.record, me > recordNow && styles.recordBeaten]}>
             {`🏆 ${t("survival.recordShort", { n: Math.max(recordNow, me) })}`}
           </Text>
@@ -1008,7 +1004,7 @@ function NextPreview({ item, label, name, bottom }: { item: Item | undefined; la
   if (!item) return null;
   const src = ITEM_IMAGES[item.name];
   return (
-    <View pointerEvents="none" style={[styles.nextWrap, { bottom: bottom + 64 }]} accessible accessibilityLabel={`${label}: ${name}`}>
+    <View pointerEvents="none" style={[styles.nextWrap, { bottom }]} accessible accessibilityLabel={`${label}: ${name}`}>
       <Text allowFontScaling={false} style={styles.nextLabel}>{label}</Text>
       <View style={styles.nextThumb}>
         {src ? <Image source={src} contentFit="cover" style={StyleSheet.absoluteFill} /> : <Text style={styles.nextEmoji}>{item.emoji}</Text>}
@@ -1018,10 +1014,10 @@ function NextPreview({ item, label, name, bottom }: { item: Item | undefined; la
 }
 
 const styles = StyleSheet.create({
-  nextWrap: { position: "absolute", right: 14, alignItems: "center", gap: 3 },
-  nextLabel: { fontFamily: "Fredoka_700Bold", fontSize: 13, color: "#3E220C", backgroundColor: "#FBEBCB", borderColor: "#7A4A24", borderWidth: 1.5, borderRadius: 8, paddingHorizontal: 6, overflow: "hidden" },
-  nextThumb: { width: 52, height: 52, borderRadius: 12, borderWidth: 2, borderColor: "#7A4A24", backgroundColor: "#D9D5CA", overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  nextEmoji: { fontSize: 28 },
+  nextWrap: { position: "absolute", right: 12, alignItems: "center", gap: 2, opacity: 0.9 },
+  nextLabel: { fontFamily: "Fredoka_700Bold", fontSize: 11, color: "#3E220C", backgroundColor: "#FBEBCB", borderColor: "#7A4A24", borderWidth: 1.5, borderRadius: 8, paddingHorizontal: 6, overflow: "hidden" },
+  nextThumb: { width: 38, height: 38, borderRadius: 10, borderWidth: 2, borderColor: "#7A4A24", backgroundColor: "#D9D5CA", overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  nextEmoji: { fontSize: 20 },
   root: { flex: 1 },
   rankLink: { minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: Spacing.md },
   rankText: { fontFamily: "Fredoka_700Bold", fontSize: 16, color: "#4A2B14", textDecorationLine: "underline" },
@@ -1031,15 +1027,21 @@ const styles = StyleSheet.create({
   shadow: { textAlign: "center", textShadowColor: "rgba(0,0,0,0.6)", textShadowRadius: 4 },
   top: { position: "absolute", top: 0, left: Spacing.md, right: Spacing.md, gap: Spacing.sm },
   topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: Spacing.sm },
+  // Wie die Holz-Schilder im Spiel (Schrift Fredoka, Holzrand), nur klein
   record: {
     alignSelf: "center",
+    fontFamily: "Fredoka_700Bold",
     fontSize: 12,
-    fontWeight: "700",
-    color: "rgba(255,255,255,0.85)",
-    textShadowColor: "rgba(0,0,0,0.45)",
-    textShadowRadius: 3,
+    color: "#3E220C",
+    backgroundColor: "rgba(251,235,203,0.88)",
+    borderColor: "#7A4A24",
+    borderWidth: 1.5,
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+    overflow: "hidden",
   },
-  recordBeaten: { color: "#FFE07A" },
+  recordBeaten: { backgroundColor: "#FFE07A" },
   counter: { minWidth: 52, alignItems: "center" },
   bannerWrap: { position: "absolute", left: 0, right: 0 },
   overlayRow: { position: "absolute", left: Spacing.md, right: Spacing.md, alignItems: "center", gap: Spacing.xs },
