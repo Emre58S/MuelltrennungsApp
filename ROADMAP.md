@@ -13,9 +13,8 @@ Erledigt (live auf auto + preview):
 - [x] Online-Runden: eine schlanke Tafel oben statt verstreuter Fenster – Survival nur Punkte, Sprint Punkte + Zeit, Ghost Du · x/10 · Ghost (518c78c)
 - [x] Ergebnis-Bildschirm: Zahl zählt hoch, Häkchen gleiten herein, Pille ploppt, Weiter-Knopf atmet (518c78c)
 
-Verworfen (Zweig `verworfen-ueberholen`, Tester 5/10) – neu angehen mit:
-- [ ] Überholen-Meldung im Sprint: eigener breiter Float (FloatingText ist nur 100 px breit), feste Höhe über allen
-  Tonnen; erst melden, wenn der Ghost einmal echt vorne lag; gegen den Übungs-Ghost Text „Du liegst vorne!“.
+- [x] Überholen-Jubel unter der Tafel (nur wenn der Ghost echt vorne lag, max. alle 5 s) – 2. Anlauf (422c2fb);
+  der 1. Anlauf liegt auf Zweig `verworfen-ueberholen`
 
 Offen (Ideen aus den Tests):
 - [ ] „Neuer Rekord!“-Moment am Rundenende (Sprint/Survival); Rekord auch beim Abbrechen speichern?
