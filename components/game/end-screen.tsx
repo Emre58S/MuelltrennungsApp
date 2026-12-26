@@ -226,6 +226,8 @@ export function EndScreen({
       stars={station && rating === 0 ? null : rating}
       scoreLabel={t("result.yourPoints")}
       score={formatNumber(shown)}
+      // zählt schon selbst hoch (shown)
+      countUp={false}
       rows={[
         goalRow,
         { done: stats.maxStreak >= 2, text: t("result.streak", { n: stats.maxStreak }) },

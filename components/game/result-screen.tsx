@@ -73,6 +73,87 @@ function PopStar({ n, filled, size, lift }: { n: 1 | 2 | 3; filled: boolean; siz
   );
 }
 
+/** Ab hier erscheinen Zahl, Häkchen und Pille nacheinander (nach Band und Sternen). */
+const REVEAL_MS = 650;
+const ROW_STEP_MS = 150;
+
+/** Zahl zählt hoch („12“, „12/20“, „1.234 Pkt.“: nur die führende Zahl), am Ende ein kleiner Hüpfer. */
+function CountUp({ text, delay }: { text: string; delay: number }) {
+  const { reduceMotion } = useAppSettings();
+  const { formatNumber } = useI18n();
+  // führende Zahl mit Tausender-Trennzeichen („1.234“ / „1,234“)
+  // „a : b“ (Duell, Ghost) nicht zählen – sonst läuft nur eine Seite hoch und die andere verrät das Ergebnis
+  const m = /\d.*\D\d/s.test(text.replace(/^\d{1,3}(?:[.,\s]\d{3})+/, "0")) ? null : /^(\d{1,3}(?:[.,\s]\d{3})+|\d+)(.*)$/s.exec(text);
+  const target = m ? Number(m[1].replace(/[.,\s]/g, "")) : 0;
+  const [shown, setShown] = useState(reduceMotion || !m ? target : 0);
+  const [pop] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    if (reduceMotion || !m || target === 0) return;
+    const duration = Math.min(900, 140 + target * 45);
+    let raf = 0;
+    let start = 0;
+    const timer = setTimeout(() => {
+      const step = (time: number) => {
+        if (!start) start = time;
+        const k = Math.min(1, (time - start) / duration);
+        // schnell los, weich ans Ziel
+        setShown(Math.round(target * (1 - (1 - k) * (1 - k))));
+        if (k < 1) raf = requestAnimationFrame(step);
+        else {
+          pop.setValue(1.25);
+          Animated.timing(pop, { toValue: 1, duration: 320, easing: Easing.out(Easing.back(2.2)), useNativeDriver: true }).start();
+        }
+      };
+      raf = requestAnimationFrame(step);
+    }, delay);
+    return () => {
+      clearTimeout(timer);
+      cancelAnimationFrame(raf);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nur beim Öffnen zählen
+  }, [target, delay, reduceMotion]);
+  return (
+    <Animated.Text allowFontScaling={false} style={[styles.score, { transform: [{ scale: pop }] }]}>
+      {m ? `${formatNumber(shown)}${m[2]}` : text}
+    </Animated.Text>
+  );
+}
+
+/** Gleitet mit kleiner Verzögerung herein (Häkchen-Zeilen, Pille). */
+function Reveal({ delay, children, bounce }: { delay: number; children: ReactNode; bounce?: boolean }) {
+  const { reduceMotion } = useAppSettings();
+  const [k] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
+  useEffect(() => {
+    if (reduceMotion) return;
+    Animated.timing(k, { toValue: 1, duration: bounce ? 420 : 300, delay, easing: Easing.out(Easing.back(bounce ? 2.6 : 1.2)), useNativeDriver: true }).start();
+  }, [k, delay, bounce, reduceMotion]);
+  const move = bounce
+    ? { transform: [{ scale: k.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }) }] }
+    : { transform: [{ translateX: k.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) }] };
+  return <Animated.View style={[{ opacity: k.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 1, 1] }) }, move]}>{children}</Animated.View>;
+}
+
+/** „Noch eine Runde“: der blaue Knopf atmet sanft, sobald alles da ist. */
+function useBreath(delay: number) {
+  const { reduceMotion } = useAppSettings();
+  const [k] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (reduceMotion) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(k, { toValue: 1, duration: 650, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(k, { toValue: 0, duration: 650, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+    const timer = setTimeout(() => loop.start(), delay);
+    return () => {
+      clearTimeout(timer);
+      loop.stop();
+    };
+  }, [k, delay, reduceMotion]);
+  return k.interpolate({ inputRange: [0, 1], outputRange: [1, 1.05] });
+}
+
 export function ResultScreen({
   title,
   stars,
@@ -89,6 +170,7 @@ export function ResultScreen({
   onNext,
   onAgain,
   againLabel,
+  countUp = true,
 }: {
   title: string;
   /** 0–3; `null` = keine Sterne anzeigen. */
@@ -109,6 +191,8 @@ export function ResultScreen({
   /** Zweiter Knopf (Holz, mit Pfeil): z. B. „Nochmal“, wenn der blaue Knopf „Weiter“ ist – ersetzt „Teilen“. */
   onAgain?: () => void;
   againLabel?: string;
+  /** Zahl beim Öffnen hochzählen (aus, wenn der Aufrufer schon selbst zählt). */
+  countUp?: boolean;
 }) {
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
@@ -120,6 +204,8 @@ export function ResultScreen({
     Animated.timing(enter, { toValue: 1, duration: 420, easing: Easing.out(Easing.back(1.4)), useNativeDriver: true }).start();
   }, [enter, reduceMotion]);
 
+  const settled = REVEAL_MS + rows.length * ROW_STEP_MS + 500;
+  const breath = useBreath(settled);
   const tap = (action: () => void) => () => {
     sfx("tap");
     tapHaptic();
@@ -161,22 +247,30 @@ export function ResultScreen({
                 <Text style={styles.scoreLabel}>{scoreLabel}</Text>
                 <View style={styles.scoreRow} accessible accessibilityLabel={`${scoreLabel}: ${score}`}>
                   <BigStar size={26} filled />
-                  <Text allowFontScaling={false} style={styles.score}>
-                    {score}
-                  </Text>
+                  {countUp ? (
+                    <CountUp text={score} delay={REVEAL_MS} />
+                  ) : (
+                    <Text allowFontScaling={false} style={styles.score}>
+                      {score}
+                    </Text>
+                  )}
                 </View>
                 <View style={styles.rows}>
-                  {rows.map((row) => (
-                    <View key={row.text} style={styles.row} accessible accessibilityState={{ checked: row.done }}>
-                      <View style={[styles.check, !row.done && styles.open]}>{row.done && <Feather name="check" size={18} color="#FFFFFF" />}</View>
-                      <Text style={[styles.rowText, !row.done && styles.rowTextOpen]}>{row.text}</Text>
-                    </View>
+                  {rows.map((row, i) => (
+                    <Reveal key={row.text} delay={REVEAL_MS + 200 + i * ROW_STEP_MS}>
+                      <View style={styles.row} accessible accessibilityState={{ checked: row.done }}>
+                        <View style={[styles.check, !row.done && styles.open]}>{row.done && <Feather name="check" size={18} color="#FFFFFF" />}</View>
+                        <Text style={[styles.rowText, !row.done && styles.rowTextOpen]}>{row.text}</Text>
+                      </View>
+                    </Reveal>
                   ))}
                 </View>
                 {pill ? (
-                  <View style={styles.pill}>
-                    <Text style={styles.pillText}>{pill}</Text>
-                  </View>
+                  <Reveal delay={REVEAL_MS + 250 + rows.length * ROW_STEP_MS} bounce>
+                    <View style={styles.pill}>
+                      <Text style={styles.pillText}>{pill}</Text>
+                    </View>
+                  </Reveal>
                 ) : null}
                 {children}
               </View>
@@ -205,13 +299,15 @@ export function ResultScreen({
                 <FontAwesome name="star" size={18} color="#E0A11B" />
               </Pressable>
             )}
-            <Pressable accessibilityRole="button" onPress={tap(onNext)} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
-              <Fill source={ART.blue} />
-              <Text numberOfLines={1} adjustsFontSizeToFit style={styles.actionText}>
-                {nextLabel}
-              </Text>
-              <FontAwesome name={nextIcon === "play" ? "play" : "rotate-left"} size={16} color="#FFFFFF" />
-            </Pressable>
+            <Animated.View style={[styles.grow, { transform: [{ scale: breath }] }]}>
+              <Pressable accessibilityRole="button" onPress={tap(onNext)} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+                <Fill source={ART.blue} />
+                <Text numberOfLines={1} adjustsFontSizeToFit style={styles.actionText}>
+                  {nextLabel}
+                </Text>
+                <FontAwesome name={nextIcon === "play" ? "play" : "rotate-left"} size={16} color="#FFFFFF" />
+              </Pressable>
+            </Animated.View>
           </View>
         </View>
       </View>
@@ -247,6 +343,7 @@ const styles = StyleSheet.create({
   pill: { marginTop: 4, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: GREEN },
   pillText: { fontFamily: "Fredoka_700Bold", fontSize: 14, color: "#FFFFFF", textAlign: "center" },
   footer: { flexDirection: "row", gap: 12, paddingTop: 10 },
+  grow: { flex: 1 },
   action: { flex: 1, height: 60, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 14, paddingBottom: 4 },
   actionText: {
     flexShrink: 1,

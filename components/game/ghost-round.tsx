@@ -38,7 +38,8 @@ import { spinStage } from "@/components/game/hit-juice";
 import { ResultScreen } from "@/components/game/result-screen";
 import { noEmoji, WoodButton, WoodLearn, WoodPill, WoodRules, WoodText, WoodTitle, useIntroOnce } from "@/components/game/wood-ui";
 import { ONLINE_SCENE } from "@/components/game/world-scene";
-import { Banner, BinNameTags, FloatingText, type FloatText, HudPill, ScoreBadge } from "@/components/game/hud";
+import { Banner, BinNameTags, FloatingText, type FloatText } from "@/components/game/hud";
+import { VersusBoard } from "@/components/game/versus-board";
 import {
   createBus,
   queueBinEvent,
@@ -216,9 +217,6 @@ function GhostRace({
   const [item, setItem] = useState<Item | null>(null);
   const [me, setMe] = useState(0);
   const [ghostScore, setGhostScore] = useState(0);
-  const [startedAt, setStartedAt] = useState(0);
-  /** Zeitpunkt des letzten eigenen Wurfs – die Uhr bleibt dort stehen. */
-  const [stoppedAt, setStoppedAt] = useState<number | null>(null);
   const startRef = useRef(0);
   const myThrows = useRef<GhostThrow[]>([]);
   const ids = useRef(0);
@@ -286,7 +284,6 @@ function GhostRace({
       sfx("comboUp");
       const now = Date.now();
       startRef.current = now;
-      setStartedAt(now);
       showItem(0);
       for (const g of ghost.throws) later(() => ghostThrow(g), g.ms);
     }, 2100);
@@ -379,7 +376,6 @@ function GhostRace({
       setPreview(bus.current, null);
       phaseRef.current = "end";
       // Fertig: Uhr anhalten, beim Ghost gleich seinen Endstand zeigen (wie im Ergebnis)
-      setStoppedAt(startRef.current + at);
       setGhostScore(ghost.correct);
       later(finish, END_MS);
     }
@@ -511,18 +507,14 @@ function GhostRace({
       <View pointerEvents="box-none" style={[styles.top, { paddingTop: insets.top + Spacing.sm }]}>
         <View pointerEvents="box-none" style={styles.topRow}>
           <IconButton subtle icon="x" label={t("common.close")} onPress={askExit} />
-          {/* Wie die Pfad-Runden: Punkte in der Mitte, rechts Fortschritt, Zeit und Ghost */}
-          <ScoreBadge score={me} streak={0} multiplier={1} feverProgress={0} fever={false} />
-          {phase === "play" || phase === "end" ? (
-            <Clock
-              since={startedAt}
-              stop={stoppedAt}
-              format={(ms) => `${Math.min(index + 1, GHOST_ITEMS)}/${GHOST_ITEMS} · ${sec(ms)}`}
-              sub={`👻 ${ghostName}: ${ghostScore}`}
-            />
-          ) : (
-            <HudPill label="VS" sub={`👻 ${ghostName}`} />
-          )}
+          {/* Eine Tafel, nur das Nötige (Nutzer 26.12.): Du · Fortschritt · Ghost */}
+          <VersusBoard
+            me={me}
+            meLabel={t("ghost.me")}
+            progress={{ label: t("versus.item"), value: `${Math.min(index + 1, GHOST_ITEMS)}/${GHOST_ITEMS}` }}
+            ghost={{ name: ghostName, score: phase === "play" || phase === "end" ? ghostScore : null }}
+          />
+          <View style={styles.topSpacer} />
         </View>
       </View>
 
@@ -653,17 +645,6 @@ function GhostRace({
   );
 }
 
-/** Laufende Zeit – eigene kleine Anzeige, damit nicht die ganze Runde neu zeichnet. */
-function Clock({ since, stop, format, sub }: { since: number; stop: number | null; format: (ms: number) => string; sub: string }) {
-  const [now, setNow] = useState(since);
-  useEffect(() => {
-    if (stop !== null) return;
-    const id = setInterval(() => setNow(Date.now()), 100);
-    return () => clearInterval(id);
-  }, [stop]);
-  return <HudPill label={format(Math.max(0, (stop ?? now) - since))} sub={sub} />;
-}
-
 function GhostEnd({
   end,
   ghost,
@@ -768,6 +749,7 @@ const styles = StyleSheet.create({
   center: { textAlign: "center" },
   shadow: { textAlign: "center", textShadowColor: "rgba(0,0,0,0.6)", textShadowRadius: 4 },
   top: { position: "absolute", top: 0, left: Spacing.md, right: Spacing.md, gap: Spacing.sm },
+  topSpacer: { width: 44 },
   topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: Spacing.sm },
   counter: { minWidth: 52, alignItems: "center" },
   bannerWrap: { position: "absolute", left: 0, right: 0 },

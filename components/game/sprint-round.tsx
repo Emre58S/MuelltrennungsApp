@@ -46,7 +46,8 @@ import { spinStage } from "@/components/game/hit-juice";
 import { ResultScreen } from "@/components/game/result-screen";
 import { noEmoji, WoodButton, WoodLearn, WoodPill, WoodRules, WoodText, WoodTitle, useIntroOnce } from "@/components/game/wood-ui";
 import { ONLINE_SCENE } from "@/components/game/world-scene";
-import { Banner, BinNameTags, FloatingText, type FloatText, HudPill, ScoreBadge } from "@/components/game/hud";
+import { Banner, BinNameTags, FloatingText, type FloatText } from "@/components/game/hud";
+import { VersusBoard } from "@/components/game/versus-board";
 import {
   createBus,
   queueBinEvent,
@@ -256,7 +257,6 @@ export function SprintRound({
   const [index, setIndex] = useState(0);
   const [item, setItem] = useState<Item | null>(null);
   const [me, setMe] = useState(0);
-  const [ghostScore, setGhostScore] = useState(0);
   const [startedAt, setStartedAt] = useState(0);
   /** Ende der Runde – die Uhr bleibt dort stehen. */
   const [stoppedAt, setStoppedAt] = useState<number | null>(null);
@@ -325,7 +325,7 @@ export function SprintRound({
     const spec: ThrowSpec = { id: ++ids.current, item: it, binIndex: g.bin, hit: g.correct, perfect: false, glow: false, ghost: true };
     flying.current.set(spec.id, { hit: g.correct, bin: g.bin, item: it, ghost: true });
     queueThrow(bus.current, spec);
-    if (g.correct) setGhostScore((n) => n + 1);
+    // Ghost-Punkte stehen nicht mehr oben (Nutzer 26.12.: nur das Nötige) – erst am Ende
   };
 
   const finish = () => {
@@ -359,7 +359,6 @@ export function SprintRound({
     setStoppedAt(Date.now());
     setItem(null);
     setPreview(bus.current, null);
-    setGhostScore(ghostRef.current.ghost.correct);
     showBanner(`⏱️ ${t("sprint.timeUp")}`, END_MS);
     later(finish, END_MS);
   };
@@ -374,7 +373,6 @@ export function SprintRound({
     setStoppedAt(now);
     setItem(null);
     setPreview(bus.current, null);
-    setGhostScore(ghostRef.current.ghost.correct);
     if (reason === "slow" || reason === "miss") {
       // Auch hier lernen: wohin der Gegenstand gehört, richtige Tonne hüpft
       const bin = missed ? getBinByCategory(missed.category) : undefined;
@@ -681,25 +679,19 @@ export function SprintRound({
       <View pointerEvents="box-none" style={[styles.top, { paddingTop: insets.top + Spacing.sm }]}>
         <View pointerEvents="box-none" style={styles.topRow}>
           <IconButton subtle icon="x" label={t("common.close")} onPress={askExit} />
-          {/* Wie die Pfad-Runden: Punkte in der Mitte, rechts Zeit und Ghost */}
-          <ScoreBadge score={me} streak={0} multiplier={1} feverProgress={0} fever={false} />
-          {phase === "play" || phase === "end" ? (
-            <RoundClock
-              since={startedAt}
-              stop={stoppedAt}
-              total={survival ? undefined : SPRINT_MS}
-              sub={`👻 ${ghostName}: ${ghostScore}`}
-              label={(n) => t(survival ? "survival.elapsed" : "sprint.timeLeft", { n })}
-            />
-          ) : (
-            <HudPill label="VS" sub={`👻 ${ghostName}`} />
-          )}
+          {/* Eine Tafel, nur das Nötige (Nutzer 26.12.): Survival nur Punkte, Sprint Punkte + Restzeit */}
+          <VersusBoard
+            me={me}
+            meLabel={t("common.points")}
+            clock={
+              survival
+                ? undefined
+                : { label: t("game.time"), since: phase === "play" || phase === "end" ? startedAt : null, stop: stoppedAt, total: SPRINT_MS }
+            }
+          />
+          {/* Gegengewicht zum X-Knopf, damit die Tafel mittig sitzt */}
+          <View style={styles.topSpacer} />
         </View>
-        {recordNow > 0 && phase !== "end" && (
-          <Text allowFontScaling={false} style={[styles.record, me > recordNow && styles.recordBeaten]}>
-            {`🏆 ${t("survival.recordShort", { n: Math.max(recordNow, me) })}`}
-          </Text>
-        )}
       </View>
 
       {banner && (
@@ -793,38 +785,6 @@ export function SprintRound({
       )}
       {/* Vorhang zuletzt: deckt Szene UND Anzeigen, bis alles fertig ist */}
       {sky.element}
-    </View>
-  );
-}
-
-/** Uhr in Sekunden – eigene kleine Anzeige, damit nicht die ganze Runde neu zeichnet.
- *  Mit `total`: Restzeit, die letzten 5 Sekunden in Warnfarbe; sonst laufende Zeit. */
-function RoundClock({
-  since,
-  stop,
-  total,
-  sub,
-  label,
-}: {
-  since: number;
-  stop: number | null;
-  total?: number;
-  /** Zweite Zeile (Ghost und seine Punkte). */
-  sub: string;
-  label: (n: number) => string;
-}) {
-  const [now, setNow] = useState(since);
-  const ms = Math.max(0, (stop ?? now) - since);
-  const shown = total === undefined ? Math.floor(ms / 1000) : Math.max(0, Math.ceil((total - ms) / 1000));
-  const done = stop !== null || (total !== undefined && shown === 0);
-  useEffect(() => {
-    if (done) return;
-    const id = setInterval(() => setNow(Date.now()), 200);
-    return () => clearInterval(id);
-  }, [done]);
-  return (
-    <View accessible accessibilityLabel={`${label(shown)}, ${sub}`}>
-      <HudPill label={`${shown} s`} sub={sub} />
     </View>
   );
 }
@@ -1027,21 +987,7 @@ const styles = StyleSheet.create({
   shadow: { textAlign: "center", textShadowColor: "rgba(0,0,0,0.6)", textShadowRadius: 4 },
   top: { position: "absolute", top: 0, left: Spacing.md, right: Spacing.md, gap: Spacing.sm },
   topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: Spacing.sm },
-  // Wie die Holz-Schilder im Spiel (Schrift Fredoka, Holzrand), nur klein
-  record: {
-    alignSelf: "center",
-    fontFamily: "Fredoka_700Bold",
-    fontSize: 12,
-    color: "#3E220C",
-    backgroundColor: "rgba(251,235,203,0.88)",
-    borderColor: "#7A4A24",
-    borderWidth: 1.5,
-    borderRadius: 8,
-    paddingHorizontal: 7,
-    paddingVertical: 1,
-    overflow: "hidden",
-  },
-  recordBeaten: { backgroundColor: "#FFE07A" },
+  topSpacer: { width: 44 },
   counter: { minWidth: 52, alignItems: "center" },
   bannerWrap: { position: "absolute", left: 0, right: 0 },
   overlayRow: { position: "absolute", left: Spacing.md, right: Spacing.md, alignItems: "center", gap: Spacing.xs },
