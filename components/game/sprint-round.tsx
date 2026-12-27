@@ -43,6 +43,7 @@ import { createFx, shake } from "@/components/game/fx";
 import { MATERIAL_BURST, MATERIAL_SPARKS, SceneCanvas } from "@/components/game/game-round";
 import { GRAB_LAYOUT, type GrabSpin, useGrabThrow, useSkyCover } from "@/components/game/grab-throw";
 import { spinStage } from "@/components/game/hit-juice";
+import { ConfettiRain } from "@/components/game/confetti-rain";
 import { ResultScreen } from "@/components/game/result-screen";
 import { noEmoji, WoodButton, WoodLearn, WoodPill, WoodRules, WoodText, WoodTitle, useIntroOnce } from "@/components/game/wood-ui";
 import { ONLINE_SCENE } from "@/components/game/world-scene";
@@ -119,8 +120,6 @@ const THROW_GAP_MS = 400;
 const SURVIVAL_GAP_MS = 150;
 /** Überholen: höchstens so oft melden (ms). */
 const OVERTAKE_GAP_MS = 5000;
-/** Sprint: kurze Greif-Sperre nach falscher Tonne – kaum spürbar, aber wahlloses Dauerwischen lohnt nicht (ms). */
-const WRONG_LOCK_MS = 500;
 
 /** Survival: nach dem Ausscheiden Zeit zum Lesen des Lern-Hinweises (ms). */
 const OUT_MS = 1800;
@@ -129,6 +128,8 @@ type EndInfo = {
   run: GhostRun;
   result: SprintResult;
   newBest: boolean;
+  /** Allzeit-Rekord dieser Art geknackt (Jubel mit Konfetti). */
+  newRecord: boolean;
   /** Tagesmission „1 Online-Runde“ mit diesem Lauf geschafft ("chest": war die letzte). */
   mission: "done" | "chest" | null;
 };
@@ -214,7 +215,7 @@ export function SprintRound({
   /** Suche läuft noch (nur mit eingerichtetem Server) – ruhiger Hinweis statt Springen. */
   const [searching, setSearching] = useState(leaderboardReady);
   /** Ghost für die Zeitgeber der Runde (nach jedem Zeichnen aktuell, siehe unten). */
-  const ghostRef = useRef({ ghost: practice, ghostName: "", practiceGhost: true });
+  const ghostRef = useRef({ ghost: practice, ghostName: "", practiceGhost: true, ownBest: false });
   useEffect(() => {
     if (!loaded) return;
     let alive = true;
@@ -231,7 +232,7 @@ export function SprintRound({
         const run = survival ? survivalRun(day, throws, found.ms ?? 0) : sprintRun(day, throws);
         if (run.throws.length === 0) return;
         // Sofort auch für den Anpfiff merken – kommt er vor dem nächsten Zeichnen, fliegt sonst der alte Ghost
-        ghostRef.current = { ghost: run, ghostName: found.name, practiceGhost: false };
+        ghostRef.current = { ghost: run, ghostName: found.name, practiceGhost: false, ownBest: false };
         setRival({ name: found.name, run });
       })
       .catch(() => undefined)
@@ -247,7 +248,7 @@ export function SprintRound({
   const ghostName = vsRival ? rival.name : best ? t("ghost.name") : t("ghost.practiceName");
   // Zeitgeber lesen den Ghost erst beim Anpfiff (ghostRef) – ein Gegner, der im 3-2-1 ankommt, fliegt mit
   useEffect(() => {
-    ghostRef.current = { ghost, ghostName, practiceGhost: !vsRival && !best };
+    ghostRef.current = { ghost, ghostName, practiceGhost: !vsRival && !best, ownBest: !vsRival && !!best };
   });
 
   const [phase, setPhase] = useState<Phase>("ready");
@@ -339,9 +340,17 @@ export function SprintRound({
     const run = survival ? survivalRun(day, myThrows.current, outAt.current) : sprintRun(day, inOrder(myThrows.current, correctBins, bins.length));
     const newBest = !quitting.current && run.correct > 0 && (!best || run.correct > best.correct);
     if (newBest) KIND[kind].saveBest(JSON.stringify(run)).catch(() => undefined);
-    if (!quitting.current && run.correct > recordNow) {
+    const newRecord = !quitting.current && run.correct > recordNow;
+    // Jubel erst, wenn es schon einen Rekord gab – der erste Lauf behält seinen „gespeichert“-Hinweis
+    const cheerRecord = newRecord && recordNow > 0;
+    if (newRecord) {
       setRecord(run.correct);
       saveRunRecord(kind, run.correct).catch(() => undefined);
+      // Jubel, sobald die Endtafel steht (Fanfare nach dem End-Ton)
+      if (cheerRecord) later(() => {
+        sfx("levelup");
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      }, 700);
     }
     let mission: EndInfo["mission"] = null;
     if (!quitting.current) {
@@ -353,7 +362,7 @@ export function SprintRound({
         missionDay.current = { ...d, done: [...d.done, "online"] };
       }
     }
-    setEnd({ run, result: (survival ? survivalResult : sprintResult)(run, ghostRef.current.ghost), newBest, mission });
+    setEnd({ run, result: (survival ? survivalResult : sprintResult)(run, ghostRef.current.ghost), newBest, newRecord: cheerRecord, mission });
     goPhase("end");
     sfx("end");
     playMusic("menu");
@@ -534,9 +543,10 @@ export function SprintRound({
         if (Date.now() - r.at > OVERTAKE_GAP_MS) {
           r.at = Date.now();
           sfx("unlock");
-          const name = ghostRef.current.ghostName;
-          const practiceGhost = ghostRef.current.practiceGhost;
-          setCheer({ id: ++ids.current, text: `⚡ ${practiceGhost ? t("versus.ahead") : t("versus.overtake", { name })}` });
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+          const { ghostName: name, practiceGhost, ownBest } = ghostRef.current;
+          const text = practiceGhost ? t("versus.ahead") : ownBest ? t("versus.overtakeBest") : t("versus.overtake", { name });
+          setCheer({ id: ++ids.current, text: `⚡ ${text}` });
         }
       }
       setFloats((fl) => [...fl.slice(-5), { id: ++ids.current, x: top.x, y: top.y, text: "+1", color: "#FFE07A" }]);
@@ -550,10 +560,9 @@ export function SprintRound({
       if (survival) showItem(index + 1, Date.now() - startRef.current);
       return;
     }
-    // Survival: Runde vorbei; Sprint: Hinweis und nur eine ganz kurze Greif-Sperre
+    // Survival: Runde vorbei; Sprint: nur der Hinweis – ohne Sperre, sofort weiterwerfen (Nutzer)
     showBelongs(current);
     if (survival) out("wrong");
-    else lockUntil.current = Math.max(lockUntil.current, Date.now() + WRONG_LOCK_MS);
   };
   const landRef = useRef(resolveLand);
   useLayoutEffect(() => {
@@ -631,6 +640,9 @@ export function SprintRound({
         onPress: () => {
           // Lauf ist inzwischen zu Ende (zählt schon) → Ergebnis zeigen statt still verlassen
           if (phaseRef.current === "end") return;
+          // Vorzeitig beendet: der Lauf zählt nicht, ein neuer Rekord bleibt aber gespeichert
+          const hits = myThrows.current.filter((x) => x.correct).length;
+          if (hits > recordNow) saveRunRecord(kind, hits).catch(() => undefined);
           quitting.current = true;
           onExit();
         },
@@ -818,6 +830,7 @@ export function SprintRound({
           onMenu={onExit}
         />
       )}
+      {phase === "end" && end?.newRecord && <ConfettiRain delay={650} />}
       {/* Vorhang zuletzt: deckt Szene UND Anzeigen, bis alles fertig ist */}
       {sky.element}
     </View>
@@ -882,7 +895,7 @@ function SprintEnd({
   onMenu: () => void;
 }) {
   const { t, formatNumber } = useI18n();
-  const { run, result, newBest, mission } = end;
+  const { run, result, newBest, newRecord, mission } = end;
   const sec = (ms: number) => `${formatNumber(Math.round(ms / 100) / 10)} s`;
   const title = rival
     ? t(result === "win" ? "ghost.winFriend" : result === "lose" ? "ghost.loseFriend" : "ghost.drawFriend", {
@@ -940,7 +953,9 @@ function SprintEnd({
 
   // Rundenende wie in den Pfad-Runden (Holzschild, Holzbrett, Holzknöpfe) – Inhalt passend zum Modus
   const missionText = mission ? `${t("mission.endDone", { xp: MISSION_XP })}${mission === "chest" ? ` · ${t("chest.end")}` : ""}` : undefined;
-  const pill = newBest ? noEmoji(`${t(vsOther ? "online.newBest" : first ? `${kind}.firstSaved` : `${kind}.newBest`)}`) : missionText;
+  const pill = newRecord
+    ? t("record.new", { n: run.correct })
+    : newBest ? noEmoji(`${t(vsOther ? "online.newBest" : first ? `${kind}.firstSaved` : `${kind}.newBest`)}`) : missionText;
   return (
     <ResultScreen
       title={t(result === "win" ? "result.win" : result === "lose" ? "result.lose" : "result.draw")}
@@ -957,7 +972,7 @@ function SprintEnd({
       onNext={onAgain}
     >
       <WoodText text={title} />
-      {newBest && missionText ? <WoodText small text={missionText} /> : null}
+      {(newBest || newRecord) && missionText ? <WoodText small text={missionText} /> : null}
       <WoodLearn items={learn} />
       {leaderboardReady && (
         <Pressable
