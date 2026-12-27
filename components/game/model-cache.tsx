@@ -14,7 +14,7 @@
 // <Baked> backt genauso eine statische Kulisse (Wände, Bäume, Fenster …).
 
 import { useFrame } from "@react-three/fiber/native";
-import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 
 import { type Item } from "@/constants/items";
@@ -173,6 +173,14 @@ export function cloneModel(name: string): THREE.Object3D {
 
 const FALLBACK_GEO = new THREE.DodecahedronGeometry(0.28, 0);
 
+/** Noch nicht aufgebaute Vorlagen der laufenden Runde – der Vorhang wartet darauf (FirstFrames),
+ *  damit das Aufbauen nicht in den ersten Sekunden der Runde ruckelt. */
+let warmPending = 0;
+const WAIT_FOR = 8;
+export function modelsPending() {
+  return warmPending > 0;
+}
+
 /** Baut die Vorlagen für `items` nach und nach auf (unsichtbar klein bei `at`). */
 export function ModelWarmup({
   items,
@@ -201,8 +209,16 @@ export function ModelWarmup({
   const primed = useRef(0);
   const frames = useRef(0);
   const batch = todo.slice(start, start + perFrame);
+  useEffect(
+    () => () => {
+      warmPending = 0;
+    },
+    [],
+  );
 
   useFrame(() => {
+    // Nur die ersten Vorlagen abwarten – der Rest baut sich danach still auf (Vorhang soll nicht lange stehen)
+    warmPending = Math.max(0, Math.min(todo.length, WAIT_FOR) - start);
     const prime = primeRef.current;
     if (prime && primed.current < 4) {
       primed.current += 1;

@@ -11,6 +11,7 @@ import { cancelSlowMotion, createFx, hitStop, punch, shake } from "@/components/
 import { GRAB_EVERYWHERE, JUICE_PATH, JUICE_FLY_POINTS, JUICE_SOFT_RIM } from "@/game/juice";
 import { ItemPill } from "./backyard-hud";
 import { GRAB_LAYOUT, type GrabSpin, useGrabThrow, useSkyCover } from "./grab-throw";
+import { modelsPending } from "./model-cache";
 import { texturesPending } from "./texture-tracker";
 import { MissRing, spinStage } from "./hit-juice";
 import { BinHint, type Hint } from "./bin-hint";
@@ -1519,7 +1520,7 @@ function FirstFrames({ onShown }: { onShown: () => void }) {
   useFrame(() => {
     if (sent.current) return;
     frames.current++;
-    if (frames.current >= 24 && !texturesPending()) {
+    if (frames.current >= 24 && !texturesPending() && !modelsPending()) {
       sent.current = true;
       onShown();
     }
