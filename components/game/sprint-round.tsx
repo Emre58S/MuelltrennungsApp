@@ -44,6 +44,7 @@ import { MATERIAL_BURST, MATERIAL_SPARKS, SceneCanvas } from "@/components/game/
 import { GRAB_LAYOUT, type GrabSpin, useGrabThrow, useSkyCover } from "@/components/game/grab-throw";
 import { spinStage } from "@/components/game/hit-juice";
 import { ConfettiRain } from "@/components/game/confetti-rain";
+import { useEdgeGlow } from "@/components/game/edge-glow";
 import { ResultScreen } from "@/components/game/result-screen";
 import { noEmoji, WoodButton, WoodLearn, WoodPill, WoodRules, WoodText, WoodTitle, useIntroOnce } from "@/components/game/wood-ui";
 import { ONLINE_SCENE } from "@/components/game/world-scene";
@@ -498,6 +499,7 @@ export function SprintRound({
   };
   /** Treffer in Folge (für die Serien-Meldung). */
   const streak = useRef(0);
+  const edgeGlow = useEdgeGlow();
   /** Eigener Wurf gelandet: in einer Tonne → zählt (richtig/falsch); daneben → Survival vorbei, Sprint zählt es wie falsch. */
   const resolveLand = (current: Item, at: number, outcome?: LandOutcome, thrownI = index) => {
     // Deckel zu erst, wenn kein eigener Wurf mehr fliegt (Ghost-Würfe zählen nicht)
@@ -552,6 +554,7 @@ export function SprintRound({
       setFloats((fl) => [...fl.slice(-5), { id: ++ids.current, x: top.x, y: top.y, text: "+1", color: "#FFE07A" }]);
       // Saftig: alle 5 in Folge gibt es Klang + Meldung (Treffer-Vibration kommt schon beim Landen)
       streak.current += 1;
+      edgeGlow.pulse(bins[bin].colorLight, streak.current);
       if (streak.current % 5 === 0) {
         sfx("comboUp");
         const n = streak.current;
@@ -832,6 +835,7 @@ export function SprintRound({
       )}
       {phase === "end" && end?.newRecord && <ConfettiRain delay={650} />}
       {/* Vorhang zuletzt: deckt Szene UND Anzeigen, bis alles fertig ist */}
+      {edgeGlow.element}
       {sky.element}
     </View>
   );

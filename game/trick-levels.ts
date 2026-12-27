@@ -290,7 +290,7 @@ export const BACKYARD_LEVELS_ALL: TrickLevel[] = [
   yard(104, { target: 0, props: [gardenSwing(4.2)], requires: [0], bonus: "firstTry", task: "trick.task.swing" }),
   yard(105, { target: 1, props: [windmill(-0.95, 2.8, 1.5, 4.5)], requires: [], bonus: "firstTry", task: "trick.task.windmill" }),
   yard(106, { target: 0, props: goalWall(0.45), requires: [0], bonus: "swish", task: "trick.task.board" }),
-  yard(107, { target: 2, props: [fan(0.6, 9)], requires: [], bonus: "firstTry", task: "trick.task.wind" }),
+  yard(107, { target: 2, props: [fan(0.6, 8)], requires: [], bonus: "firstTry", task: "trick.task.wind" }),
   yard(108, { target: 1, props: [], requires: [], binSlide: ROLL, bonus: "swish", task: "trick.task.movingBin" }),
   yard(109, { target: 2, props: [trampoline(0.64, { amp: 0.9, period: 3.6 })], requires: [0], bonus: "firstTry", task: "trick.task.trampolineMoving" }),
   yard(110, { target: 2, props: [gardenSwing(4.0)], requires: [0], bonus: "firstTry", task: "trick.task.swing" }),
@@ -347,7 +347,7 @@ export const TRICK_LEVELS: TrickLevel[] = [
   // Die Tonne fährt: im richtigen Moment werfen
   { id: 8, target: 1, props: [], requires: [], binSlide: ROLL, bonus: "swish", task: "trick.task.movingBin" },
   // Wind von links: gegen den Wind zielen – leichte Sachen treibt es weiter
-  { id: 9, target: 2, props: [fan(0.6, 9)], requires: [], bonus: "firstTry", task: "trick.task.wind" },
+  { id: 9, target: 2, props: [fan(0.6, 8)], requires: [], bonus: "firstTry", task: "trick.task.wind" },
   // ── Schwer ──
   // Oben ein ruhiger, unten ein gleitender Reifen
   {

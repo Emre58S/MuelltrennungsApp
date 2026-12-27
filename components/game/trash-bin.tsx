@@ -15,7 +15,7 @@ import * as THREE from "three";
 
 import { type BinDef } from "@/game/bins";
 import { JUICE_ALL } from "@/game/juice";
-import { flapAngle, type LidFlap } from "@/game/physics";
+import { BIN_WIDEN, flapAngle, type LidFlap } from "@/game/physics";
 
 import { BinFrontDecor, BinGroundDecor, BIN_LOOKS, lookColor } from "./bin-look";
 import { type FxRef } from "./fx";
@@ -357,7 +357,7 @@ export const TrashBin = memo(function TrashBin({
   const decorZ = (y: number) => zInset + 0.022 + (y - 0.68) * Math.tan(TAPER);
 
   return (
-    <group ref={placeRef} position={start}>
+    <group ref={placeRef} position={start} scale={[BIN_WIDEN, 1, 1]}>
       <mesh geometry={GEO.pad} material={mats.pad} position={[0, 0.012, 0]} rotation={[-Math.PI / 2, 0, Math.PI / 8]} />
       <mesh geometry={GEO.blob} material={SHARED.blob} position={[0.06, 0.016, -0.04]} rotation={[-Math.PI / 2, 0, 0]} scale={[1, 0.9, 1]} />
       <mesh

@@ -3,6 +3,7 @@
 // Nutzer (26.12.): statt verstreuter Fenster eine einheitliche Tafel im Pergament-Holz-Look –
 // und nur, was der Modus wirklich braucht (sonst verwirrt es):
 //   Survival: nur die Punkte · Zeit-Sprint: Punkte + Restzeit · Ghost-Rennen: Du + Fortschritt + Ghost.
+//   Kampagne (Nutzer 27.12.): Richtig + Wurf/Zeit (Boss: In Folge + Würfe übrig).
 // Gleich breite Felder, oben klein die Beschriftung, darunter groß der Wert.
 // Die Uhr zeichnet sich selbst neu (nicht die ganze Runde).
 
@@ -38,12 +39,26 @@ function Cell({ caption, children, label }: { caption: string; children: ReactNo
   );
 }
 
-function NumberCell({ caption, value, color = INK, pop }: { caption: string; value: number; color?: string; pop?: boolean }) {
+function NumberCell({
+  caption,
+  value,
+  goal,
+  color = INK,
+  pop,
+}: {
+  caption: string;
+  value: number;
+  /** Ziel dahinter („3/7“), klein. */
+  goal?: number;
+  color?: string;
+  pop?: boolean;
+}) {
   const scale = usePop(pop ? value : 0);
   return (
-    <Cell caption={caption} label={`${caption}: ${value}`}>
+    <Cell caption={caption} label={goal === undefined ? `${caption}: ${value}` : `${caption}: ${value} / ${goal}`}>
       <Animated.Text allowFontScaling={false} numberOfLines={1} style={[styles.value, { color, transform: [{ scale }] }]}>
         {value}
+        {goal === undefined ? null : <Text style={styles.goal}>/{goal}</Text>}
       </Animated.Text>
     </Cell>
   );
@@ -98,23 +113,29 @@ export function Cheer({ text }: { text: string }) {
 export function VersusBoard({
   me,
   meLabel,
+  meGoal,
   clock,
   progress,
   ghost,
+  extra,
 }: {
   me: number;
   meLabel: string;
+  /** Kampagne: Ziel der Station („3/7“). */
+  meGoal?: number;
   /** Zeit-Sprint: Restzeit. */
   clock?: { label: string; since: number | null; stop: number | null; total: number };
   /** Ghost-Rennen: Fortschritt („3/10“). */
   progress?: { label: string; value: string };
   /** Ghost-Rennen: Punkte des Ghosts (null = noch nicht gestartet). */
   ghost?: { name: string; score: number | null };
+  /** Weitere Felder (Kampagne: Wurf „3/10“, Restzeit, Würfe übrig); warn = rot. */
+  extra?: { label: string; value: string; warn?: boolean }[];
 }) {
-  const single = !clock && !progress && !ghost;
+  const single = !clock && !progress && !ghost && !extra?.length;
   return (
     <View style={[styles.board, single ? styles.single : styles.wide]}>
-      <NumberCell caption={meLabel} value={me} pop />
+      <NumberCell caption={meLabel} value={me} goal={meGoal} pop />
       {clock ? (
         <>
           <View style={styles.rule} />
@@ -127,6 +148,12 @@ export function VersusBoard({
           <TextCell caption={progress.label} value={progress.value} />
         </>
       ) : null}
+      {extra?.map((c) => (
+        <View key={c.label} style={styles.pair}>
+          <View style={styles.rule} />
+          <TextCell caption={c.label} value={c.value} color={c.warn ? WARN : INK} />
+        </View>
+      ))}
       {ghost ? (
         <>
           <View style={styles.rule} />
@@ -142,6 +169,8 @@ export function VersusBoard({
 }
 
 const styles = StyleSheet.create({
+  pair: { flexDirection: "row", flexShrink: 1 },
+  goal: { fontSize: 17, color: "#6E4A28" },
   // Wie die Pergament-Schilder der Runde (hud.tsx „wood“), nur als eine Tafel
   board: {
     flexDirection: "row",

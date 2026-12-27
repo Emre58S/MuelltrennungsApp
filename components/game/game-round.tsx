@@ -11,6 +11,8 @@ import { cancelSlowMotion, createFx, hitStop, punch, shake } from "@/components/
 import { GRAB_EVERYWHERE, JUICE_PATH, JUICE_FLY_POINTS, JUICE_SOFT_RIM } from "@/game/juice";
 import { ItemPill } from "./backyard-hud";
 import { GRAB_LAYOUT, type GrabSpin, useGrabThrow, useSkyCover } from "./grab-throw";
+import { useEdgeGlow } from "./edge-glow";
+import { VersusBoard } from "./versus-board";
 import { modelsPending } from "./model-cache";
 import { texturesPending } from "./texture-tracker";
 import { MissRing, spinStage } from "./hit-juice";
@@ -25,7 +27,6 @@ import {
   FloatingText,
   type FloatText,
   HudButton,
-  HudPill,
   ItemCard,
   LearnCard,
   TipCard,
@@ -357,6 +358,7 @@ export function GameRound({
     null,
   );
   const [feverId, setFeverId] = useState<number | null>(null);
+  const edgeGlow = useEdgeGlow();
   const feverRef = useRef(false);
   const [timeLeft, setTimeLeft] = useState(ROUND_SECONDS);
   // Für Handler, die zwischen zwei Renders laufen (Endspurt-Bonus)
@@ -935,6 +937,8 @@ export function GameRound({
     if (ts.hit || !station) queueBinEvent(bus.current, i, ts.hit ? (ts.perfect ? "perfect" : "hit") : "reject");
     if (ts.hit) {
       const streakNow = after.streak;
+      // Serie spürbar: Bildschirmrand leuchtet in der Tonnenfarbe, kräftiger je länger
+      edgeGlow.pulse(bin.colorLight, streakNow);
       // Landeklang je Material: Glas klirrt, Papier raschelt, Dose scheppert …
       sfxMaterial(itemMaterial(ts.item));
       sfxTrail(bus.current.trail, "hit");
@@ -989,7 +993,7 @@ export function GameRound({
               ? "#FFD54A"
               : "#FFFFFF",
           // fliegt oben in die Punkte-Anzeige
-          to: JUICE_FLY_POINTS ? { x: screenW / 2, y: insets.top + 36 } : undefined,
+          to: JUICE_FLY_POINTS && !station ? { x: screenW / 2, y: insets.top + 36 } : undefined,
         },
       ]);
       // Pfad: neuer Stern mit diesem Treffer → eigener kleiner Moment, kurz nach dem Treffer
@@ -1390,6 +1394,24 @@ export function GameRound({
                   label={t("common.close")}
                   onPress={askExit}
                 />
+                {station ? (
+                  // Kampagne: eine Tafel wie in den Online-Modi – nur, was die Station braucht (Nutzer 27.12.)
+                  <VersusBoard
+                    me={station.kind === "boss" ? stats.streak : stats.correct}
+                    meLabel={t(station.kind === "boss" ? "versus.inRow" : "versus.correct")}
+                    meGoal={station.goal}
+                    extra={
+                      station.kind === "boss"
+                        ? // Restwürfe nur, solange das Ziel in Folge noch erreichbar ist
+                          stats.streak + station.total - stats.throws >= station.goal
+                          ? [{ label: t("versus.left"), value: String(station.total - stats.throws), warn: station.total - stats.throws <= 2 }]
+                          : []
+                        : counted
+                          ? [{ label: t("versus.throw"), value: `${Math.min(stats.throws + 1, station.total)}/${station.total}` }]
+                          : []
+                    }
+                  />
+                ) : (
                 <ScoreBadge
                   score={stats.score}
                   streak={stats.streak}
@@ -1397,26 +1419,9 @@ export function GameRound({
                   feverProgress={comboProgress(stats.streak).progress}
                   fever={fever}
                 />
+                )}
                 {station ? (
-                  // Fortschritt der Station: „3/10 · Ziel 7“
-                  <HudPill
-                    sub={
-                      // Boss: Restwürfe nur, solange 10 in Folge noch gehen (sonst endet die Runde gleich)
-                      station.kind === "boss" &&
-                      stats.streak + station.total - stats.throws >= station.goal
-                        ? station.total - stats.throws === 1
-                          ? t("campaign.throwLeft")
-                          : t("campaign.throwsLeft", { n: station.total - stats.throws })
-                        : undefined
-                    }
-                    label={
-                      station.kind === "boss"
-                        ? t("campaign.progressBoss", { n: stats.streak, goal: station.goal })
-                        : counted
-                          ? t("campaign.progress", { n: stats.throws, total: station.total, goal: station.goal })
-                          : t("campaign.progressTime", { n: stats.correct, goal: station.goal })
-                    }
-                  />
+                  <View style={styles.topSpacer} />
                 ) : mode === "endless" && !daily && stats.throws > 0 ? (
                   <HudButton
                     label={t("game.finish")}
@@ -1510,6 +1515,7 @@ export function GameRound({
           />
         )}
         {/* Vorhang zuletzt: deckt Szene UND Anzeigen, bis alles fertig ist – dann erscheint alles zugleich */}
+        {edgeGlow.element}
         {sky.element}
       </View>
     </GestureDetector>

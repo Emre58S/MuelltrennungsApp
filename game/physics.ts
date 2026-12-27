@@ -17,17 +17,21 @@ export const GRAVITY = 25;
 export const BALL_R = 0.12;
 const BACK_WALL_Z = -2.4;
 
+/** Tonnen etwas breiter als das Grundmodell (Nutzer 27.12.: leichter zu treffen; dafür Wind in Level 9 und Hof 107 von 9 auf 8) – Optik (trash-bin.tsx)
+ *  und Trefferfläche zugleich; Höhe, Tiefe und Platz der Tonnen bleiben. */
+export const BIN_WIDEN = 1.08;
+
 /** Maße der Tonne (siehe components/game/trash-bin.tsx). */
 export const BIN_SHAPE = {
-  halfW: 0.56,
+  halfW: 0.56 * BIN_WIDEN,
   halfD: 0.53,
   top: 1.6,
-  openHalfW: 0.46,
+  openHalfW: 0.46 * BIN_WIDEN,
   openHalfD: 0.42,
   hingeY: 1.58,
   hingeZ: -0.53,
   lidLen: 1.1,
-  lidHalfW: 0.58,
+  lidHalfW: 0.58 * BIN_WIDEN,
   /** Gutmütiger Rand: Wer bis so weit (Welt-Einheiten) neben der Öffnung auf
    *  den Rand prallt, bekommt einen Schubs nach innen – je knapper, desto mehr.
    *  Weiter daneben berührt den Rand nicht: kein automatischer Treffer. */
