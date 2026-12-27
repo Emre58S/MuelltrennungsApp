@@ -217,3 +217,7 @@ wenig Deutsch, nie strafend.
   `countUp={false}`. FloatingText ist nur 100 px breit – lange Meldungen brauchen einen eigenen Stil.
 - Edit-Skripte: Dateien haben teils gemischte Zeilenenden (LF + CRLF) – erst den Text wie geschrieben suchen, nur bei
   Fehlschlag auf CRLF umstellen.
+- Trick-Test parallel in vier Teilen starten (`-t "Trickwurf-Level Level "`, `… Hof `, `… Tages-Vorlage`, `… Parcours`, je mit `&`
+  und `wait` in EINEM Hintergrund-Aufruf) – am Stück lief er neben Expo über 3 h. Ungenutzte Assets landen nicht im Update
+  (Metro bündelt nur Eingebundenes) – Löschen bringt keine Ladezeit. VPN am PC sperrt den WLAN-Modus; Tunnel bricht öfter ab
+  (409/ENOTFOUND) – dann einfach neu starten.

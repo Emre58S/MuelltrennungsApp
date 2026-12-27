@@ -22,6 +22,9 @@ Offen (Ideen aus den Tests):
 - [x] Ruckler gemessen (Metro-Log): in der Runde 60 fps; Hänger nur beim ersten Start (Modelle bauen sich auf) → Vorhang wartet auf die ersten 8 Modelle (3c14f6b)
 - [x] Pfad-Station: am Ende das nächste Sterne-Ziel („Noch 3 ★ bis zur Wurfspur …“) (6d59903)
 - [ ] Offen: `warmPending` je 3D-Fläche statt modulweit; Ladehinweis, falls der Vorhang > 1 s steht
+- [x] Tonnen 8 % breiter (BIN_WIDEN, Optik + Trefferfläche; Wind in Level 9/Hof 107 von 9 auf 8, sonst zu eng), Leucht-Rand bei Serien, Kampagne mit einheitlicher Tafel („Richtig 3/7 | Wurf 4/10“, Boss „In Folge n/10 | Würfe übrig“), ungenutzte Töne entfernt (de8e90c)
+- [ ] Hinweis: Online-Rekorde vor de8e90c entstanden mit schmaleren Tonnen
+- [ ] Verworfen/offen: Modelle im Menü vorbauen (Menü hat keine 3D-Szene); Töne als M4A (kein ffmpeg, AAC hat Anlauf-Stille → spätere Treffer-Töne); „Tonne freut sich“ (Nutzer: weglassen); alte i18n-Texte campaign.progress* aufräumen
 
 ## Feedback 23.12. (Testerin/Tester „app philipp“)
 
