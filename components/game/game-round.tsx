@@ -142,6 +142,7 @@ import { nextScene } from "./stage";
 import { playMusic } from "@/utils/music";
 import {
   newlyUnlocked,
+  nextStarReward,
   type Progress,
   TRAIL_SPARKS,
   type TrailId,
@@ -516,10 +517,14 @@ export function GameRound({
   const starReward = (() => {
     if (!showEnd || !station || !progressBefore) return undefined;
     const gained = Math.max(0, stationStars(station, stats) - stationBefore);
-    if (!gained) return undefined;
     const before = progressBefore;
-    const reward = newlyUnlocked(before, { ...before, stars: before.stars + gained })[0];
-    return reward ? `🎁 ${t(unlockMessageKey(reward), { name: t(reward.name) })}` : undefined;
+    const reward = gained ? newlyUnlocked(before, { ...before, stars: before.stars + gained })[0] : undefined;
+    if (reward) return `🎁 ${t(unlockMessageKey(reward), { name: t(reward.name) })}`;
+    // Sonst das nächste Ziel zeigen – ein Grund für „noch eine Runde“
+    const next = nextStarReward({ ...before, stars: before.stars + gained });
+    if (!next) return undefined;
+    const key = unlockMessageKey(next.reward) === "reward.newSticker" ? "reward.toSticker" : "reward.toTrail";
+    return `🎯 ${t(key, { n: next.left, name: t(next.reward.name) })}`;
   })();
   // In dieser Runde eine Truhe verdient? (alle 3 Missionen fertig oder erster Boss-Sieg)
   const roundMissions = missionsDone + (stationMission ? 1 : 0);

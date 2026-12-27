@@ -298,6 +298,8 @@ export const en: Translations = {
   "reward.subtitle": "Throw trails and bin stickers – unlocked with stars and level.",
   "reward.progress": "{stars} ★ · Level {level}",
   "reward.needStars": "From {n} ★",
+  "reward.toTrail": "{n} more ★ for the “{name}” trail",
+  "reward.toSticker": "{n} more ★ for the “{name}” bin sticker",
   "reward.short": "{n} ★ to go",
   "reward.next": "Next reward: {name}",
   "reward.nextLeft": "{n} more ★ – from stations and tricks",

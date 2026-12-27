@@ -298,6 +298,8 @@ export const de = {
   "reward.progress": "{stars} ★ · Level {level}",
   "reward.needStars": "Ab {n} ★",
   "reward.short": "Noch {n} ★",
+  "reward.toTrail": "Noch {n} ★ bis zur Wurfspur „{name}“",
+  "reward.toSticker": "Noch {n} ★ bis zum Tonnen-Sticker „{name}“",
   "reward.next": "Nächste Belohnung: {name}",
   "reward.nextLeft": "Noch {n} ★ – aus Stationen und Tricks",
   "reward.needLevel": "Ab Level {n}",
