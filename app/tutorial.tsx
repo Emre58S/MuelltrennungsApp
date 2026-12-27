@@ -3,8 +3,7 @@
 // Inhalte kommen aus den echten Spieldaten, damit nichts veraltet.
 
 import { Feather } from "@expo/vector-icons";
-import { router } from "expo-router";
-import { type ComponentProps, type ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useEffect } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -12,13 +11,14 @@ import { AppText } from "@/components/ui/app-text";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { FadeIn } from "@/components/ui/fade-in";
-import { IconButton } from "@/components/ui/icon-button";
+import { PageHeader } from "@/components/ui/page-header";
 import { MODES, startGame } from "@/constants/modes";
 import { Radius, Spacing } from "@/constants/theme";
 import { ALL_BINS } from "@/game/bins";
-import { FEVER_EVERY, FEVER_SECONDS } from "@/game/logic";
+import { FEVER_EVERY, FEVER_SECONDS, STREAK_TIERS } from "@/game/logic";
 import { type TranslationKey } from "@/i18n";
 import { useAppTheme, useI18n } from "@/providers/app-settings";
+import { setBoolean, StorageKeys } from "@/utils/storage";
 
 type IconName = ComponentProps<typeof Feather>["name"];
 
@@ -27,12 +27,16 @@ const BINS_BY_LEVEL = [...ALL_BINS].sort((a, b) => a.unlockLevel - b.unlockLevel
 export default function TutorialScreen() {
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
-  const { t } = useI18n();
+  const { t, formatNumber } = useI18n();
+  // Stufen aus dem Spiel selbst (game/logic.ts), nicht fest im Text
+  const tiers = STREAK_TIERS.filter((s) => s.multiplier > 1)
+    .map((s) => t("tutorial.streak.tier", { n: s.min, m: formatNumber(s.multiplier) }))
+    .join(" · ");
 
-  function handleBack() {
-    if (router.canGoBack()) router.back();
-    else router.replace("/");
-  }
+  // Einmal geöffnet: der Hinweis-Punkt am „?“ im Menü verschwindet
+  useEffect(() => {
+    setBoolean(StorageKeys.HAS_SEEN_TUTORIAL, true).catch(() => undefined);
+  }, []);
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
@@ -43,17 +47,7 @@ export default function TutorialScreen() {
           { paddingTop: Math.max(insets.top + Spacing.md, Spacing.lg), paddingBottom: Spacing.xl },
         ]}
       >
-        <FadeIn>
-          <View style={styles.header}>
-            <IconButton icon="chevron-left" label={t("common.back")} onPress={handleBack} />
-            <View style={styles.flex}>
-              <AppText variant="title" accessibilityRole="header">
-                {t("home.tutorial")}
-              </AppText>
-              <AppText tone="textSecondary">{t("tutorial.subtitle")}</AppText>
-            </View>
-          </View>
-        </FadeIn>
+        <PageHeader title={t("home.tutorial")} subtitle={t("tutorial.subtitle")} emoji="💡" />
 
         <FadeIn delay={60}>
           <Section title={t("tutorial.throw")}>
@@ -92,7 +86,7 @@ export default function TutorialScreen() {
         <FadeIn delay={180}>
           <Section title={t("tutorial.points")}>
             <Card style={styles.list}>
-              <Row icon="trending-up" title={t("tutorial.streak.title")} text={t("tutorial.streak.text")} />
+              <Row icon="trending-up" title={t("tutorial.streak.title")} text={t("tutorial.streak.text", { tiers })} />
               <Row icon="star" title={t("tutorial.perfect.title")} text={t("tutorial.perfect.text")} />
               <Row
                 icon="zap"
@@ -109,6 +103,9 @@ export default function TutorialScreen() {
               {MODES.map((m) => (
                 <Row key={m.mode} icon={m.icon} title={t(m.titleKey)} text={t(m.descKey)} />
               ))}
+              {/* Tagesaufgabe und Trickwürfe starten im Menü über eigene Knöpfe */}
+              <Row icon="calendar" title={t("home.daily")} text={t("home.dailyNew")} />
+              <Row icon="award" title={t("home.tricks")} text={t("home.tricksDesc")} />
             </Card>
           </Section>
         </FadeIn>

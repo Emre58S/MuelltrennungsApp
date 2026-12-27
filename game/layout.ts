@@ -18,6 +18,8 @@ const PITCH = THREE.MathUtils.degToRad(17);
 const BINS_NDC_Y = 0.12;
 /** Wo das Item vor dem Wurf schwebt (NDC). */
 const ITEM_NDC_Y = -0.56;
+/** So weit auf dem Weg zur Szene schwebt der Gegenstand vor dem Wurf (Anteil der Kamera-Entfernung). */
+export const ITEM_DEPTH = 0.38;
 
 export type ScreenRect = { x: number; y: number; w: number; h: number };
 
@@ -27,6 +29,9 @@ export type GameLayout = {
   binRects: ScreenRect[];
   /** Bildschirmpunkt über der Öffnung jeder Tonne (für „+10“). */
   binTops: { x: number; y: number }[];
+  /** Bildschirmpunkt auf der Tonnenfront (Höhe des Namensschilds) und Breite des Tonnenkörpers dort in Pixeln. */
+  binFronts: { x: number; y: number }[];
+  binFrontW: number;
   item: { position: THREE.Vector3; scale: number; screen: { x: number; y: number } };
   /** Wurf-Winkel (Grad, 0 = gerade hoch) vom Item zu jeder Tonne. */
   binAngles: number[];
@@ -39,6 +44,8 @@ export type LayoutOptions = {
   itemNdcY?: number;
   /** Item-Breite als Anteil der Bildschirmbreite. */
   itemWidth?: number;
+  /** Luft links und rechts der Tonnenreihe (Welt-Einheiten): mehr = Kamera weiter weg. */
+  sideMargin?: number;
 };
 
 export function computeLayout(
@@ -55,7 +62,7 @@ export function computeLayout(
   const tanH = tanV * aspect;
 
   const rowWidth = binCount * BIN_WIDTH + (binCount - 1) * BIN_GAP;
-  const halfW = rowWidth / 2 + SIDE_MARGIN;
+  const halfW = rowWidth / 2 + (options.sideMargin ?? SIDE_MARGIN);
   // Abstand, bei dem die Reihe genau in die Breite passt (bei 0.6 Tiefe vorn).
   const distance = halfW / tanH + 0.6;
 
@@ -93,9 +100,20 @@ export function computeLayout(
     toScreen(new THREE.Vector3(b.x, BIN_OPENING_Y + 0.1, b.z)),
   );
 
+  // Namensschild als Text (hud.tsx BinNameTags): auf der eingelassenen Frontplatte (trash-bin.tsx: 0,68 breit,
+  // y 0,23–1,13), etwas über ihrer Mitte – liegt auf der Tonne, ragt weder seitlich noch unten heraus (Nutzer 24.12.)
+  const TAG_Y = 0.76;
+  const binFronts = bins.map((b) => toScreen(new THREE.Vector3(b.x, TAG_Y, b.z + 0.5)));
+  // Breite des Tonnenkörpers GENAU auf Schildhöhe (trash-bin.tsx: unten 0,9, oben 1,06 breit, Körper ab y 0,08,
+  // 1,42 hoch – nach unten schmaler; Nutzer 24.12.): Schild minimal schmaler als die Tonne
+  const bodyW = 0.9 + 0.16 * ((TAG_Y - 0.08) / 1.42);
+  // (rechnerisch 99 % – im Bild wirkt das wie gut 90 %, die Front steht etwas vor)
+  const half = (bodyW * 0.99) / 2;
+  const binFrontW = toScreen(new THREE.Vector3(half, TAG_Y, 0.5)).x - toScreen(new THREE.Vector3(-half, TAG_Y, 0.5)).x;
+
   // Item: auf dem Sichtstrahl durch (0, ITEM_NDC_Y), 38 % des Weges zur Szene.
   const ray = new THREE.Vector3(0, itemNdcY, 0.5).unproject(cam).sub(position).normalize();
-  const itemDistance = distance * 0.38;
+  const itemDistance = distance * ITEM_DEPTH;
   const itemPos = position.clone().add(ray.multiplyScalar(itemDistance));
   // Item soll ~30 % (bzw. itemWidth) der Bildschirmbreite einnehmen (Modelle sind ~0.55 groß).
   const visibleWidth = 2 * itemDistance * tanH;
@@ -111,6 +129,8 @@ export function computeLayout(
     bins,
     binRects,
     binTops,
+    binFronts,
+    binFrontW,
     item: { position: itemPos, scale: itemScale, screen: itemScreen },
     binAngles,
   };
