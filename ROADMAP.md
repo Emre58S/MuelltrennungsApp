@@ -17,9 +17,11 @@ Erledigt (live auf auto + preview):
   der 1. Anlauf liegt auf Zweig `verworfen-ueberholen`
 
 Offen (Ideen aus den Tests):
-- [ ] „Neuer Rekord!“-Moment am Rundenende (Sprint/Survival); Rekord auch beim Abbrechen speichern?
-- [ ] Sprint-Sperre nach falscher Tonne ab dem Wurf statt ab der Landung rechnen
-- [ ] Ganze App flüssiger: Nutzer fragen, wo es ruckelt (Laden, Bereichswechsel, Werfen) und dort messen
+- [x] „Neuer Rekord!“-Moment (Konfetti, Fanfare, ab dem 2. Lauf); Rekord bleibt beim Beenden; Überholen vibriert, „deinen besten Lauf“ (521c264)
+- [x] Sprint: Sperre nach falscher Tonne ganz entfernt (Nutzer 27.12.: kein Pausieren) – nur die 400 ms je Wurf (Server) bleiben (521c264). Beobachten, ob Dauerwischen sich lohnt.
+- [x] Ruckler gemessen (Metro-Log): in der Runde 60 fps; Hänger nur beim ersten Start (Modelle bauen sich auf) → Vorhang wartet auf die ersten 8 Modelle (3c14f6b)
+- [x] Pfad-Station: am Ende das nächste Sterne-Ziel („Noch 3 ★ bis zur Wurfspur …“) (6d59903)
+- [ ] Offen: `warmPending` je 3D-Fläche statt modulweit; Ladehinweis, falls der Vorhang > 1 s steht
 
 ## Feedback 23.12. (Testerin/Tester „app philipp“)
 
